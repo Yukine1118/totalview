@@ -108,7 +108,7 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 - [x] 6. GitHub 進度(讀 GitHub API,10 分鐘快取;`GITHUB_READ_TOKEN` 已設定)
 - [x] 6b. 「產生 bot 指令」工具 `/import/instructions`(`src/lib/import/instructions.ts`;單元測試跑遍 511 種區塊組合 × 2 市場,保證範例能匯入)
 - [x] 7. 各服務用量 adapter:四個都是手動(查證結果見 `docs/ai-usage-feasibility.md`);`/import/usage` 手動更新表單 — 待使用者確認
-- [x] 8. 自動匯入:`POST /api/ingest` + 本機腳本 `scripts/aiwr-upload`(`docs/ingest.md`)。合併後要在 Vercel 設 `INGEST_TOKEN` 並重新部署,且在 Supabase 執行 `supabase/migrations/0003_aiwr_ingest_source.sql` — 待使用者做完這兩步再確認
+- [x] 8. 自動匯入:`POST /api/ingest` + 本機腳本 `scripts/aiwr-upload`(`docs/ingest.md`)。`INGEST_TOKEN` 已設定、`0003` migration 已執行,2026-12 已有自動匯入成功(審查通過)
 
 ## AI 用量(第 7 階段結論,2026-11 查證)
 - 每個服務一個 adapter:`src/lib/usage/adapters/*.ts`,登記在 `src/lib/usage/index.ts`(`USAGE_ADAPTERS`)。
