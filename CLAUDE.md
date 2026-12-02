@@ -2,6 +2,8 @@
 
 給 Claude Code 與未來的自己看的專案說明。詳細計畫見 `docs/plan.md`。
 
+**多個 AI 協作**:共同規則在 `AGENTS.md`;開始工作前先讀 `docs/HANDOFF.md`(交接紀錄),做完一件事要在它最上面新增一筆。
+
 ## 專案是什麼
 個人儀表板網站:AI 訂閱用量、bot 閉環狀態、真實/模擬部位、策略績效。
 v1 是單頁 HTML(根目錄 `ai-war-room-v1.html`,只當參考,不部署)。
