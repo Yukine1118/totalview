@@ -17,6 +17,12 @@
 ## 紀錄
 
 ### 2026-12-02 · Claude Code
+- 做了什麼:把「開始前讀交接、結束前寫交接」設成各工具自動載入的固定規則:
+  `CLAUDE.md`(Claude Code,並用 `@docs/HANDOFF.md` 自動載入本檔)、`.cursor/rules/aiwr-handoff.mdc`(Cursor,alwaysApply)、
+  `GEMINI.md`(Gemini CLI,匯入 AGENTS.md 與本檔)、`AGENTS.md`(其他支援此慣例的工具)。
+- 使用者要手動做的事:Gemini / Grok 的網頁或 App 讀不到 repo,如要一起討論,需在該 App 的個人化設定加一段說明(見對話)。
+
+### 2026-12-02 · Claude Code
 - 做了什麼:審查 PR #1、#2(自動匯入端點與本機上傳腳本),未發現需修正的問題;
   確認 Supabase `0003` migration 已執行、Vercel `INGEST_TOKEN` 已設定、已有自動匯入成功。
   新增 `AGENTS.md`、`GEMINI.md`、本檔,讓多個 AI 透過 repo 交接。

@@ -1,0 +1,12 @@
+---
+description: AI 作戰室的多 AI 協作規則(每次對話自動套用)
+alwaysApply: true
+---
+
+這個 repo 由 Claude、Grok、Gemini 等多個 AI 輪流協作。不需要使用者提醒,每次都要:
+
+1. **開始前**:讀 `AGENTS.md`(共同規則)、`docs/HANDOFF.md`(交接紀錄、目前狀態、待決定的問題)、`CLAUDE.md`(完整規格與硬性原則)。
+2. **做事時**:遵守 `CLAUDE.md` 的硬性原則;用 PR 提交,不要直接合併;commit 前跑 `npm run check:secrets`。
+3. **結束前**(回覆使用者「完成」之前):在 `docs/HANDOFF.md` 的「紀錄」最上面新增一筆(格式在該檔最下面),
+   必要時更新「目前狀態」與「待使用者決定的問題」;改了規格或設定就同步更新 `CLAUDE.md`。
+   只寫事情,不寫真實持股、金額、token(repo 是公開的)。
