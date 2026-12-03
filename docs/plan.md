@@ -71,7 +71,7 @@ fx_rates         pair('USDTWD'...), rate, as_of, source   ← 匯率也要有來
 
 ## 6. 過期判斷設定檔 `config/freshness.ts`
 ```ts
-ai_usage:    { auto: '15m', manual: '24h' }
+ai_usage:    { auto: '26h', manual: '24h' }  // 2026-12:自動改為一天約 1–2 次上傳,不再用 15 分鐘
 real_tw:     { rule: 'tw_close', readyAfter: '14:30 Asia/Taipei', graceHours: 18, tradingDaysOnly: true }
 real_crypto: { rule: 'daily_close', closeAt: '00:00 UTC', graceHours: 6 }
 paper / strategies / bot_status: 依 bot 設定 { schedule: 'cron 表達式', graceMinutes }
@@ -79,11 +79,15 @@ paper / strategies / bot_status: 依 bot 設定 { schedule: 'cron 表達式', gr
 畫面規則:每個數字旁小字顯示資料時間(「3 小時前 · 11/19 14:35」);狀態色 = 綠(新鮮)/ 黃(接近過期)/ 紅(已過期,加「資料過期」字樣)/ 灰(無資料)。台股假日先用週末判斷,國定假日清單放設定檔手動維護。
 
 ## 7. AI 用量可行性調查(初步,adapter 階段會逐一實測)
+
+> 2026-12 的結論以 `docs/ai-usage-feasibility.md` 為準:Antigravity 用官方 CLI 自動上傳(和 Gemini App 不同池);Grok 只有 Bot 部分可自動;自動用量的過期門檻是 26 小時。
+
 | 服務 | 官方 API / 可靠來源? | 結論 |
 |---|---|---|
 | Claude Pro(網頁/App 訂閱額度) | 沒有公開 API 可查訂閱額度 | **手動**。補充:Claude Code 在你自己電腦有本機用量紀錄(`~/.claude/projects` 的 JSONL),可寫一支本機小腳本整理後**主動推送**到網站;但網站在 Vercel 讀不到你電腦,所以這是「選配的半自動」 |
-| Gemini Pro(Google AI Pro 訂閱) | 沒有公開 API 查消費者訂閱額度 | **手動** |
-| Grok Premium(X / SuperGrok 訂閱) | 沒有公開 API 查消費者訂閱額度 | **手動** |
+| Gemini Pro(Google AI Pro 訂閱) | 沒有公開 API 查消費者訂閱額度 | **手動**(和 Antigravity CLI 不是同一個額度池) |
+| Antigravity | 官方 CLI `agy usage --json` | **自動**(本機收集後上傳)。週額度是主數字,5 小時桶是第二行 |
+| Grok Premium(X / SuperGrok 訂閱) | 完整額度沒有公開 API | **手動**。Bot 用掉的部分可匯入,`source: "auto"`,note 註明範圍 |
 | Google AI Studio / Gemini API | 用量與配額在 Google Cloud 專案下,理論上可用 Cloud Monitoring API(唯讀權限)查請求數 | **可能自動,需驗證**;若需要開 GCP 服務帳號且過於複雜,就退回手動 |
 
 原則:不爬網頁、不用登入 cookie、不違反服務條款。每個服務一個 adapter(`lib/usage/adapters/*.ts`),介面一致:`fetch(): UsageReading | null`;手動 adapter 就是讀最近一次匯入的值。

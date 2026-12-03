@@ -13,6 +13,14 @@ function resetText(resetAt: string | null, now: Date): string | null {
   return `${Math.round(hours / 24)} 天後重置`;
 }
 
+/** Antigravity 的 5 小時桶。其他卡沒有 usedPct5h,不顯示這一行 */
+function fiveHourText(usedPct: number, resetAt: string | null, now: Date): string {
+  const used = Math.max(0, Math.min(100, usedPct));
+  const reset = resetText(resetAt, now);
+  const line = `5 小時桶 剩餘 ${100 - used}% · 已用 ${used}%`;
+  return reset ? `${line} · ${reset}` : line;
+}
+
 /** AI 訂閱用量卡片(沿用 v1:大字顯示剩餘 %、進度條、重置時間) */
 export function UsageCards({ items, now }: { items: AiUsage[]; now: Date }) {
   return (
@@ -53,6 +61,11 @@ export function UsageCards({ items, now }: { items: AiUsage[]; now: Date }) {
                 </span>
               )}
             </div>
+            {u.usedPct5h != null && (
+              <p className="mt-1 text-xs text-muted" data-bucket="5h">
+                {fiveHourText(u.usedPct5h, u.resetAt5h ?? null, now)}
+              </p>
+            )}
             {u.note && <p className="mt-1.5 text-sm text-muted">{u.note}</p>}
           </article>
         );

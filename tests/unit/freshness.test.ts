@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { FRESHNESS, type FreshnessRule } from "@/config/freshness";
 import { evaluateFreshness, formatAgo, formatTaipei } from "@/lib/freshness";
-import type { FreshnessRule } from "@/config/freshness";
 
 const TW: FreshnessRule = { kind: "tw_close", closeHHMM: "13:30", dueHHMM: "18:00" };
 const CRYPTO: FreshnessRule = { kind: "utc_daily", graceHours: 6 };
@@ -8,6 +8,20 @@ const INTERVAL: FreshnessRule = { kind: "interval", maxAgeMin: 100 };
 
 // 台北時間 → Date 的小工具
 const tpe = (s: string) => new Date(`${s}+08:00`);
+
+describe("AI 用量門檻", () => {
+  const now = new Date("2026-12-03T12:00:00Z");
+  const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+
+  it("自動約 26 小時,手動仍是 24 小時", () => {
+    expect(FRESHNESS.aiUsage.auto).toMatchObject({ kind: "interval", maxAgeMin: 26 * 60 });
+    expect(FRESHNESS.aiUsage.manual).toMatchObject({ kind: "interval", maxAgeMin: 24 * 60 });
+    expect(evaluateFreshness(ago(10), FRESHNESS.aiUsage.auto, now).state).toBe("fresh");
+    expect(evaluateFreshness(ago(25), FRESHNESS.aiUsage.auto, now).state).toBe("warn");
+    expect(evaluateFreshness(ago(27), FRESHNESS.aiUsage.auto, now).state).toBe("stale");
+    expect(evaluateFreshness(ago(25), FRESHNESS.aiUsage.manual, now).state).toBe("stale");
+  });
+});
 
 describe("無資料", () => {
   it("null / 空字串 / 亂碼 都是 none", () => {

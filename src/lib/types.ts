@@ -8,9 +8,12 @@ export type UsageSource = "auto" | "manual";
 export type AiUsage = {
   service: string; // 例:Claude Pro
   plan?: string;
-  /** 已用百分比 0–100;null = 無資料 */
+  /** 已用百分比 0–100;null = 無資料。Antigravity 這是週額度 */
   usedPct: number | null;
   resetAt: string | null;
+  /** 5 小時桶。只有 Antigravity 會有;null 或省略時卡片不顯示第二行 */
+  usedPct5h?: number | null;
+  resetAt5h?: string | null;
   source: UsageSource;
   bot: string; // 誰回報的(手動 = "manual")
   asOf: string | null;

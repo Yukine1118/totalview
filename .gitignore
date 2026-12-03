@@ -45,6 +45,9 @@ next-env.d.ts
 # 本機上傳腳本的設定與交易水位(可能指向私人資料)
 /aiwr.upload.json
 .aiwr-watermark.json
+# 本機用量收集輸出(agy / bot 額度,可能是真實數字)
+/usage/
+scripts/aiwr-upload/usage/
 *.key
 service-account*.json
 

@@ -1,4 +1,5 @@
 import type { AiUsage } from "@/lib/types";
+import { antigravity } from "./adapters/antigravity";
 import { claudePro } from "./adapters/claudePro";
 import { geminiPro } from "./adapters/geminiPro";
 import { googleAiStudio } from "./adapters/googleAiStudio";
@@ -8,7 +9,7 @@ import type { UsageAdapter, UsageItem } from "./types";
 export { AI_SERVICES, type AiService } from "./types";
 
 /** 畫面顯示順序 = 這個陣列的順序 */
-export const USAGE_ADAPTERS: UsageAdapter[] = [claudePro, geminiPro, grokPremium, googleAiStudio];
+export const USAGE_ADAPTERS: UsageAdapter[] = [claudePro, geminiPro, antigravity, grokPremium, googleAiStudio];
 
 /** 每個 adapter 各自讀取;單一個失敗不影響其他(失敗的那張卡顯示無資料) */
 export async function readAllUsage(items: UsageItem[], now: Date): Promise<AiUsage[]> {

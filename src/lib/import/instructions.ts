@@ -1,3 +1,4 @@
+import { AI_SERVICES } from "@/lib/usage/types";
 import { BEGIN, END } from "./parse";
 
 /**
@@ -96,7 +97,7 @@ const BLOCK_RULES: Record<BlockId, string> = {
   trades: "- trades:只列「這次新增」的成交紀錄。",
   strategies: "- strategies:全部策略的績效;最大回撤寫 0 或負數;樣本外還沒驗證就填 null。",
   fx: "- fx_rates:匯率,例如 1 USDT = 32.1 TWD,要註明來源。",
-  ai_usage: '- ai_usage:AI 訂閱用量,service 只能是 "Claude Pro"、"Gemini Pro"、"Grok Premium"、"Google AI Studio"。',
+  ai_usage: `- ai_usage:AI 訂閱用量,service 只能是 ${AI_SERVICES.map((s) => `"${s}"`).join("、")}。Antigravity 可加 used_pct_5h、reset_at_5h(5 小時桶)。`,
 };
 
 export function buildInstruction(opts: InstructionOptions): string {

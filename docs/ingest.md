@@ -132,6 +132,8 @@ npm run upload:aiwr -- --config ./aiwr.upload.json
 
 欄位對照與「哪些欄不送」見 `scripts/aiwr-upload/README.md`。交易檔、權益檔若含 `strategy` 欄,多個策略共用一份。
 
+用量可以多一個來源 `{ "type": "ai_usage", "bot": "用量收集", "file": "usage/latest.json" }`(路徑相對設定檔、範例是假的)。用來送 Antigravity(`agy usage --json`)和 Grok Bot 部分。檔案缺失或無效只警告,不擋持股上傳。自動用量大約一天 1–2 次,過期門檻是 26 小時。詳見上傳腳本的 README。
+
 每個模擬策略會用自己的 bot 名稱,例如 `模擬交易室/mean_reversion`,避免持股和資產曲線互蓋。
 父 bot 只送狀態、策略績效和摘要。
 

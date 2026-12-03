@@ -96,11 +96,11 @@ test.describe("手動更新 AI 用量", () => {
     await loginAs(context, "Yukine1118", "424242");
   });
 
-  test("四個服務都有欄位與「去哪裡看」;改數字會自動勾選;未設定資料庫時不能儲存", async ({ page }, info) => {
+  test("五個服務都有欄位與「去哪裡看」;改數字會自動勾選;未設定資料庫時不能儲存", async ({ page }, info) => {
     await page.goto("/");
     await page.getByRole("link", { name: "手動更新" }).click();
     await expect(page).toHaveURL(/\/import\/usage$/);
-    for (const s of ["Claude Pro", "Gemini Pro", "Grok Premium", "Google AI Studio"]) {
+    for (const s of ["Claude Pro", "Gemini Pro", "Antigravity", "Grok Premium", "Google AI Studio"]) {
       await expect(page.locator(`[data-usage-row="${s}"]`)).toContainText("去哪裡看");
     }
     await page.getByLabel("Claude Pro 已用百分比").fill("42");

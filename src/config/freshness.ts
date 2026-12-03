@@ -25,9 +25,12 @@ type FreshnessConfig = {
 };
 
 export const FRESHNESS: FreshnessConfig = {
-  /** AI 用量:自動來源每幾分鐘更新;手動來源一天一次 */
+  /**
+   * AI 用量:自動來源(Antigravity、Grok Bot 部分)大約一天上傳 1–2 次,所以 26 小時內算新鮮。
+   * 手動來源一天一次。
+   */
   aiUsage: {
-    auto: { kind: "interval", maxAgeMin: 15 },
+    auto: { kind: "interval", maxAgeMin: 26 * HOUR },
     manual: { kind: "interval", maxAgeMin: 24 * HOUR },
   },
 

@@ -36,7 +36,7 @@
 - strategies:策略績效(要列出全部策略)。
 - summary:一段文字摘要。
 - fx_rates:匯率(例如 USDT 對 TWD)。
-- ai_usage:AI 訂閱用量(service 只能是 "Claude Pro"、"Gemini Pro"、"Grok Premium"、"Google AI Studio")。
+- ai_usage:AI 訂閱用量(service 只能是 "Claude Pro"、"Gemini Pro"、"Antigravity"、"Grok Premium"、"Google AI Studio")。
 
 格式範例:
 ===AIWR-BEGIN===
@@ -171,11 +171,13 @@
 
 | 欄位 | 必填 | 說明 |
 |---|---|---|
-| `service` | ✅ | `"Claude Pro"` / `"Gemini Pro"` / `"Grok Premium"` / `"Google AI Studio"` |
-| `used_pct` | ✅ | 已用百分比 0–100;不知道填 `null` |
-| `reset_at` | | 下次重置時間 |
-| `source` | | `"manual"`(預設)或 `"auto"` |
-| `note` | | 備註 |
+| `service` | ✅ | `"Claude Pro"` / `"Gemini Pro"` / `"Antigravity"` / `"Grok Premium"` / `"Google AI Studio"` |
+| `used_pct` | ✅ | 已用百分比 0–100;不知道填 `null`。Antigravity 這是週額度 |
+| `reset_at` | | 下次重置時間。1970 或 unix epoch 代表還沒用過,不要寫 |
+| `used_pct_5h` | | 5 小時桶已用 %。只有 Antigravity 要寫;其他服務省略。省略時卡片不顯示第二行 |
+| `reset_at_5h` | | 5 小時桶的重置時間。1970 或 unix epoch 不要寫 |
+| `source` | | `"manual"`(預設)或 `"auto"`。Grok 的 Bot 部分用 `"auto"`,並在 note 說明範圍 |
+| `note` | | 備註。Grok 若 source 是 auto,要寫明只含 Bot、不含完整 Premium |
 | `as_of` | ✅ | 這個數字是什麼時候看到的 |
 
 ---
@@ -238,7 +240,8 @@
 
 ## 手動更新 AI 用量的範本
 
-Claude Pro、Gemini Pro、Grok Premium 沒有官方 API 可以查訂閱用量,請自己看完各服務的用量頁後,改數字貼上:
+Claude Pro、Gemini Pro、Google AI Studio 沒有官方 API,請自己看完用量頁後改數字貼上。
+Antigravity 通常由本機 `agy usage --json` 自動上傳(和 Gemini App 不是同一個額度);Grok Premium 的完整額度仍要手動,只有 Bot 用掉的部分可以 `"source": "auto"`。下面的數字都是 DEMO。
 
 ===AIWR-BEGIN===
 {
@@ -247,7 +250,8 @@ Claude Pro、Gemini Pro、Grok Premium 沒有官方 API 可以查訂閱用量,�
   "generated_at": "2026-11-20T21:00:00+08:00",
   "ai_usage": [
     { "service": "Claude Pro", "used_pct": 40, "reset_at": "2026-11-21T03:00:00+08:00", "source": "manual", "as_of": "2026-11-20T21:00:00+08:00" },
-    { "service": "Grok Premium", "used_pct": 95.4, "reset_at": "2026-11-23T11:00:00+08:00", "source": "manual", "note": "Grok Bot 佔大部分", "as_of": "2026-11-20T21:00:00+08:00" }
+    { "service": "Antigravity", "used_pct": 20, "reset_at": "2026-12-08T13:39:46Z", "used_pct_5h": 0, "reset_at_5h": "2026-12-03T15:19:40Z", "source": "auto", "note": "DEMO:週額度為主,5 小時桶見 used_pct_5h", "as_of": "2026-11-20T21:00:00+08:00" },
+    { "service": "Grok Premium", "used_pct": 12, "source": "auto", "note": "只含 Grok Bot,不含完整 Premium", "as_of": "2026-11-20T21:00:00+08:00" }
   ]
 }
 ===AIWR-END===

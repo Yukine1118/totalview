@@ -134,13 +134,24 @@ const reportSchema = z
   })
   .strict();
 
+/** 本機收集的用量 JSON。路徑相對設定檔所在資料夾。檔案缺失或無效時略過,不讓整次上傳失敗。 */
+const aiUsageSourceSchema = z
+  .object({
+    type: z.literal("ai_usage"),
+    bot: z.string().trim().min(1).max(64),
+    file: z.string().min(1),
+  })
+  .strict();
+
 export type SummarySpec = z.infer<typeof summarySchema>;
 
 export const uploadConfigSchema = z
   .object({
     endpoint: z.string().url(),
     watermark: z.string().min(1).optional(),
-    sources: z.array(z.discriminatedUnion("type", [cryptoSchema, twPaperSchema, twRealSchema, reportSchema])).min(1),
+    sources: z
+      .array(z.discriminatedUnion("type", [cryptoSchema, twPaperSchema, twRealSchema, reportSchema, aiUsageSourceSchema]))
+      .min(1),
   })
   .strict();
 
@@ -149,6 +160,7 @@ export type CryptoSource = z.infer<typeof cryptoSchema>;
 export type TwPaperSource = z.infer<typeof twPaperSchema>;
 export type TwRealSource = z.infer<typeof twRealSchema>;
 export type ReportSource = z.infer<typeof reportSchema>;
+export type AiUsageSource = z.infer<typeof aiUsageSourceSchema>;
 
 const SECRET_KEY = /token|secret|password|api[_-]?key/i;
 
