@@ -121,3 +121,50 @@ Frontmatter 可以有巢狀欄位(例如 `sources:` 清單)。只讀 `producer`�
 只取該標題底下、下一個同級標題之前的文字,最長 1000 字(超過就截斷並警告,不加刪節號)。找不到那個標題就不送 summary,狀態仍會送。不寫 `summary` 就完全不送摘要。
 
 `producer` 若和設定的 bot 名稱不同,就停止。
+
+## ai_usage
+
+本機另一支收集程式(不在這個 repo)把用量寫成 JSON。上傳腳本只負責把它併進同一份 `aiwr/v1`。路徑相對**設定檔所在的資料夾**。檔案不存在、讀不到、不是 JSON,或內容不合 `ai_usage`,會在螢幕警告並略過;**持股和 bot 狀態仍照常上傳**。若這次因此完全沒有資料可送,程式結束碼仍是 0,並印出「這次沒有可送出的資料」。
+
+```json
+{ "type": "ai_usage", "bot": "用量收集", "file": "usage/latest.json" }
+```
+
+`bot` 若和別的來源相同,用量會併進那個 bot;兩個 `ai_usage` 指到同一個 bot 會停止。`usage/` 已在 gitignore,不要把真實額度 commit 進來。範例路徑都是假的。
+
+檔案可以是 `{ "ai_usage": [ ... ] }`、陣列、單筆物件,或 `agy usage --json` 的原始輸出。下面的數字是 **DEMO**:
+
+```json
+{
+  "ai_usage": [
+    {
+      "service": "Antigravity",
+      "used_pct": 20,
+      "reset_at": "2026-12-08T13:39:46Z",
+      "used_pct_5h": 0,
+      "reset_at_5h": "2026-12-03T15:19:40Z",
+      "source": "auto",
+      "note": "DEMO",
+      "as_of": "2026-12-03T18:00:00+08:00"
+    },
+    {
+      "service": "Grok Premium",
+      "used_pct": 12,
+      "source": "auto",
+      "note": "DEMO:只含 Grok Bot,不含完整 Premium",
+      "as_of": "2026-12-03T18:00:00+08:00"
+    }
+  ]
+}
+```
+
+`agy usage --json` 由 `lib/agyUsage.ts` 的 `parseAgyUsage` 轉成一筆 Antigravity:
+
+- 已用 % = `(1 - remaining_fraction) × 100`,先夾在 0–100,再四捨五入到整數。
+- `gemini-weekly` 是卡片主數字(週額度),`gemini-5h` 寫進 `used_pct_5h` / `reset_at_5h`。
+- `reset_time` 若是 1970 或 unix epoch,代表還沒用過,**不寫**重置時間。
+- `3p-*`(Claude and GPT models)不另開卡片;只有真的有用掉才寫進 `note`。
+- 缺欄位或群組/bucket 變了,整份檔略過,不猜。
+- 這種原始輸出的 `as_of` 用上傳當下的台北時間。已經是 `ai_usage` 的檔案則用檔案裡的 `as_of`,不用現在時間。
+
+Grok Premium 的完整額度沒有公開 API。只有 Bot 用掉的部分用上面這種檔送,`source` 設 `"auto"`,`note` 寫明只含 Bot。Gemini App 的額度和 Antigravity 不是同一個池,不要把 agy 的數字填進 Gemini Pro。

@@ -30,12 +30,12 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
 6. 每個數字旁顯示「資料時間」;超過預期更新時間用顏色警示「資料過期」(設定在 `src/config/freshness.ts`,第 2 階段建立)。
 
 ## 更新頻率(用來判斷是否過期)
-- AI 用量:自動來源每幾分鐘;手動來源每天。
+- AI 用量:自動來源大約一天 1–2 次(超過約 26 小時算過期);手動來源每天。
 - 真實持股:盤後。台股收盤後每日一次;加密貨幣以每日收線(00:00 UTC)為準。
 - 模擬交易、策略績效、bot 狀態:跟著各 bot 的執行排程。
 
 ## 頁面
-- `/` 總覽:A. AI 用量卡片(Claude Pro、Gemini Pro、Grok Premium、Google AI Studio;已用比例、重置時間、來源 自動/手動、最後更新)B. bot 閉環狀態(ok/warn/stop、最後執行、備註)C. GitHub 工作進度(最近 commit、open issues/PR)
+- `/` 總覽:A. AI 用量卡片(Claude Pro、Gemini Pro、Antigravity、Grok Premium、Google AI Studio;已用比例、重置時間、來源 自動/手動、最後更新。Antigravity 另有 5 小時桶一行)B. bot 閉環狀態(ok/warn/stop、最後執行、備註)C. GitHub 工作進度(最近 commit、open issues/PR)
 - `/portfolio/real` 真實部位、`/portfolio/paper` 模擬部位(整頁「模擬」色帶,兩頁必須一眼分得出來)。持股明細、成本、現價、未實現損益、總資產、資產曲線、bot 摘要;台股與加密貨幣幣別分開或可換算。策略績效表(報酬、最大回撤、交易次數、樣本外、迷你曲線)放模擬頁。
 - `/import` 貼 JSON 匯入(可一次貼多個 bot,自動辨識 bot,錯誤指出第幾行)、`/import/history` 歷史版本與還原(標示貼上 / 還原 / 自動匯入)。
 
@@ -44,6 +44,7 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
   區塊:ai_usage、bot_status、positions、trades、equity_snapshots、strategies;每筆都有 bot 名稱與資料時間(含時區)。
 - 自動:本機腳本 `scripts/aiwr-upload` 讀 bot 的檔案,編成同一種 JSON,`POST /api/ingest`(Bearer `INGEST_TOKEN`)。
   和貼上共用解析器與版本歷史。內容和該 bot 最新一版相同就略過,不新增版本。交易有本機水位,只送一次。
+  也可附帶本機用量 JSON(`type: ai_usage`),用來送 Antigravity 與 Grok Bot 額度;檔案缺失或無效只警告,不擋持股上傳。
   做法與你要手動做的設定見 `docs/ingest.md`。檔案欄位假設見 `scripts/aiwr-upload/README.md`。
 - 給 Grok 的格式說明:`docs/grok-output-format.md`(第 4 階段產出)。
 - 資料庫:Supabase 專案 `ai-war-room`(ref `owptjogmzkxdktkjkmmg`,東京 ap-northeast-1;與另一個 app 的專案分開)。
@@ -102,7 +103,7 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 - `src/app/import/` 匯入頁、server actions(`actions.ts`)、歷史版本與還原、`instructions/`(產生 bot 指令)、`usage/`(手動更新 AI 用量)
 - `src/lib/usage/` AI 用量 adapter 與手動表單 → JSON(`manualReport.ts`)
 - `scripts/check-secrets.mjs` key 掃描
-- `scripts/aiwr-upload/` 本機上傳腳本(設定範例 `config.example.json`,說明 `README.md`)。真正的設定與水位檔不要 commit
+- `scripts/aiwr-upload/` 本機上傳腳本(設定範例 `config.example.json`,說明 `README.md`)。`lib/agyUsage.ts` 把 `agy usage --json` 轉成 Antigravity;設定類型 `ai_usage` 讀本機 JSON。真正的設定、水位、`usage/` 輸出不要 commit
 - `src/app/api/ingest/route.ts` 寫入端點;`src/lib/ingest/` 驗證、常數時間比對、冪等
 - `docs/` 計畫與文件(`docs/ingest.md` 是自動匯入的操作說明)
 
@@ -114,15 +115,18 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 - [x] 5. 部署 Vercel(已提前完成,2026-11-20 使用者實測 GitHub 登入成功)
 - [x] 6. GitHub 進度(讀 GitHub API,10 分鐘快取;`GITHUB_READ_TOKEN` 已設定)
 - [x] 6b. 「產生 bot 指令」工具 `/import/instructions`(`src/lib/import/instructions.ts`;單元測試跑遍 511 種區塊組合 × 2 市場,保證範例能匯入)
-- [x] 7. 各服務用量 adapter:四個都是手動(查證結果見 `docs/ai-usage-feasibility.md`);`/import/usage` 手動更新表單 — 待使用者確認
+- [x] 7. 各服務用量 adapter(查證見 `docs/ai-usage-feasibility.md`)。Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由 `agy usage --json` 自動上傳(2026-12,和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。`/import/usage` 仍是手動備援
 - [x] 8. 自動匯入:`POST /api/ingest` + 本機腳本 `scripts/aiwr-upload`(`docs/ingest.md`)。`INGEST_TOKEN` 已設定、`0003` migration 已執行,2026-12 已有自動匯入成功(審查通過)
 
-## AI 用量(第 7 階段結論,2026-11 查證)
-- 每個服務一個 adapter:`src/lib/usage/adapters/*.ts`,登記在 `src/lib/usage/index.ts`(`USAGE_ADAPTERS`)。
-- 四個服務目前都是 **manual**(讀最新一筆匯入的 `ai_usage`);沒有官方 API 可查訂閱額度。詳見 `docs/ai-usage-feasibility.md`。
-- 手動更新:`/import/usage` 表單 → 產生 aiwr/v1 JSON(bot `manual`)→ 走同一條匯入流程(有歷史版本、可還原)。
+## AI 用量(2026-11 初查,2026-12-03 更新)
+- 每個服務一個 adapter:`src/lib/usage/adapters/*.ts`,登記在 `src/lib/usage/index.ts`(`USAGE_ADAPTERS`)。順序:Claude Pro、Gemini Pro、Antigravity、Grok Premium、Google AI Studio。
+- Claude Pro、Gemini Pro、Google AI Studio 是 **manual**(讀最新一筆匯入的 `ai_usage`)。Gemini App 和 Antigravity CLI **不是同一個額度池**。
+- Antigravity 是 **auto**:本機 `agy usage --json` → `scripts/aiwr-upload/lib/agyUsage.ts` 轉成一筆(週額度 + 可選 `used_pct_5h` / `reset_at_5h`)。1970/epoch 的 reset 不寫。3p 桶不另開卡片。網站自己不呼叫 CLI。
+- Grok Premium 完整額度沒有公開 API,仍是手動。Bot 用掉的部分可匯入,`source: "auto"`,`note` 註明只含 Bot。schema 原本就允許 `source: "auto"`,沒有為這個改欄位。
+- 手動更新:`/import/usage` 表單 → 產生 aiwr/v1 JSON(bot `manual`)→ 走同一條匯入流程(有歷史版本、可還原)。Antigravity 手動儲存只寫週額度。
+- 自動用量大約一天上傳 1–2 次,過期門檻是 26 小時(`src/config/freshness.ts`);手動仍是 24 小時。
 - Google AI Studio 可能可用 Cloud Monitoring 自動化,需使用者提供 GCP 專案與唯讀服務帳號,且要先實測。
-- 原則:不爬蟲、不用登入 cookie、不違反服務條款;讀不到就 `usedPct: null`,不猜。
+- 原則:不爬蟲、不用登入 cookie、不違反服務條款;讀不到就 `usedPct: null`,不猜。詳見 `docs/ai-usage-feasibility.md`。
 
 ## 待辦(第二版,先不做)
 - [ ] 匯入頁加「交易紀錄」顯示頁(目前 trades 只存進資料庫,畫面尚未使用)。

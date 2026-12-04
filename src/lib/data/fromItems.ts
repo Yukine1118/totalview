@@ -30,7 +30,7 @@ type Item = { bot: string; kind: string; key: string; as_of: string; payload: un
 
 const latestFirst = (a: Item, b: Item) => new Date(b.as_of).getTime() - new Date(a.as_of).getTime();
 
-/** AI 用量:四個服務都在,沒有資料就是 null(實際讀取邏輯在 lib/usage 的 adapter) */
+/** AI 用量:每個服務都在,沒有資料就是 null(實際讀取邏輯在 lib/usage 的 adapter) */
 export function toAiUsage(items: Item[]): AiUsage[] {
   return AI_SERVICES.map((service) => latestManual(service, items));
 }

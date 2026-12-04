@@ -16,9 +16,9 @@ import { parseImport } from "@/lib/import/parse";
 const items = parseImport(readFileSync(path.join(__dirname, "../fixtures/two-bots.txt"), "utf8")).blocks.flatMap((b) => b.items);
 
 describe("fromItems", () => {
-  it("AI 用量:四個服務一定都在,沒資料的是 null(不補)", () => {
+  it("AI 用量:五個服務一定都在,沒資料的是 null(不補)", () => {
     const u = toAiUsage(items);
-    expect(u.map((x) => x.service)).toEqual(["Claude Pro", "Gemini Pro", "Grok Premium", "Google AI Studio"]);
+    expect(u.map((x) => x.service)).toEqual(["Claude Pro", "Gemini Pro", "Antigravity", "Grok Premium", "Google AI Studio"]);
     expect(u.every((x) => x.usedPct === null && x.asOf === null)).toBe(true);
   });
 

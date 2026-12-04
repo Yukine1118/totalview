@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { reportSchema, type Report } from "@/lib/import/schema";
 import { cell, maxDrawdownPct, parseNumber, returnPct } from "./columns";
-import type { CryptoSource, ReportSource, SummarySpec, TwPaperSource, TwRealSource, UploadConfig } from "./config";
+import type { AiUsageSource, CryptoSource, ReportSource, SummarySpec, TwPaperSource, TwRealSource, UploadConfig } from "./config";
+import { usageItemsFromFile } from "./usageFile";
 import { parseCsv } from "./csv";
 import { closePricesFromMarkdown, extractSection, parseFrontmatter, yamlScalar } from "./frontmatter";
 import { maxIso, parseTime } from "./time";
@@ -27,6 +28,7 @@ type Draft = {
   equity_snapshots?: Report["equity_snapshots"];
   strategies?: Report["strategies"];
   summary?: Report["summary"];
+  ai_usage?: Report["ai_usage"];
   warnings: string[];
   hashes: string[];
 };
@@ -827,6 +829,33 @@ function mapReportSource(source: ReportSource, configDir: string, io: Io): Draft
   return [mapReportMarkdown(mustRead(io, file, "報告"), source.bot, source.summary)];
 }
 
+/**
+ * 用量檔缺失或內容不合法則只警告、不產生 draft。
+ * 呼叫端仍會送出其他來源(持股、狀態)。
+ */
+function mapAiUsage(source: AiUsageSource, configDir: string, io: Io, now: Date): { draft?: Draft; warnings: string[] } {
+  const abs = path.resolve(configDir, source.file);
+  if (!io.exists(abs)) return { warnings: [`找不到 AI 用量檔,略過:${abs}`] };
+  let text: string;
+  try {
+    text = io.read(abs);
+  } catch {
+    return { warnings: [`AI 用量檔讀不到,略過:${abs}`] };
+  }
+  const parsed = usageItemsFromFile(text, now);
+  if (!parsed.ok) return { warnings: [`AI 用量檔略過:${abs}(${parsed.error})`] };
+  return {
+    warnings: [],
+    draft: {
+      bot: source.bot,
+      generated_at: maxIso(parsed.items.map((item) => item.as_of)),
+      ai_usage: parsed.items,
+      warnings: [],
+      hashes: [],
+    },
+  };
+}
+
 function mergeDrafts(list: Draft[]): Draft {
   const bot = list[0].bot;
   const out: Draft = { bot, warnings: [], hashes: [] };
@@ -834,7 +863,7 @@ function mergeDrafts(list: Draft[]): Draft {
   const dataTimes = list.filter((d) => !d.fromReport && d.generated_at).map((d) => d.generated_at!);
   out.generated_at = reportTimes.length ? maxIso(reportTimes) : maxIso(dataTimes);
   out.fromReport = reportTimes.length > 0;
-  const keys = ["bot_status", "positions", "trades", "equity_snapshots", "strategies", "summary"] as const;
+  const keys = ["bot_status", "positions", "trades", "equity_snapshots", "strategies", "summary", "ai_usage"] as const;
   for (const draft of list) {
     out.warnings.push(...draft.warnings);
     out.hashes.push(...draft.hashes);
@@ -860,6 +889,7 @@ function toReport(draft: Draft): Report {
     ...(draft.equity_snapshots && draft.equity_snapshots.length > 0 ? { equity_snapshots: draft.equity_snapshots } : {}),
     ...(draft.strategies ? { strategies: draft.strategies } : {}),
     ...(draft.summary ? { summary: draft.summary } : {}),
+    ...(draft.ai_usage && draft.ai_usage.length > 0 ? { ai_usage: draft.ai_usage } : {}),
   };
   const parsed = reportSchema.safeParse(report);
   if (!parsed.success) {
@@ -869,13 +899,19 @@ function toReport(draft: Draft): Report {
   return parsed.data;
 }
 
-export function buildReports(config: UploadConfig, configDir: string, io: Io, wm: Watermark): BuiltUpload {
+export function buildReports(config: UploadConfig, configDir: string, io: Io, wm: Watermark, now: Date = new Date()): BuiltUpload {
   const drafts: Draft[] = [];
+  const skipped: string[] = [];
   for (const source of config.sources) {
     if (source.type === "crypto_paper") drafts.push(...mapCrypto(source, configDir, io, wm));
     else if (source.type === "tw_paper") drafts.push(...mapTwPaper(source, configDir, io, wm));
     else if (source.type === "tw_real") drafts.push(...mapTwReal(source, configDir, io));
-    else drafts.push(...mapReportSource(source, configDir, io));
+    else if (source.type === "report") drafts.push(...mapReportSource(source, configDir, io));
+    else {
+      const mapped = mapAiUsage(source, configDir, io, now);
+      skipped.push(...mapped.warnings);
+      if (mapped.draft) drafts.push(mapped.draft);
+    }
   }
   const groups = new Map<string, Draft[]>();
   for (const draft of drafts) {
@@ -892,7 +928,7 @@ export function buildReports(config: UploadConfig, configDir: string, io: Io, wm
   }
   return {
     reports: merged.map(toReport),
-    warnings: merged.flatMap((draft) => draft.warnings),
+    warnings: [...skipped, ...merged.flatMap((draft) => draft.warnings)],
     hashesByBot,
   };
 }

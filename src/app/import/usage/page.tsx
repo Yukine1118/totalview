@@ -34,8 +34,9 @@ export default async function ManualUsagePage() {
         </Link>
       </div>
       <p className="text-sm text-muted">
-        這四個服務目前都沒有官方 API 可以自動讀取用量,所以要手動填。到各服務的用量頁看完後填在這裡;
-        儲存時會走和「匯入」一樣的檢查,並留下歷史版本。
+        Claude Pro、Gemini Pro、Google AI Studio 沒有官方 API,請到各服務的用量頁看完後填在這裡。
+        Antigravity 用本機指令 agy usage 自動上傳(和 Gemini App 的額度不同);Grok Premium 的完整額度仍要手動,只有 Bot 用掉的部分可以自動上傳。
+        這張表單也是 Antigravity 和 Grok 的備援。儲存時會走和「匯入」一樣的檢查,並留下歷史版本。
       </p>
       <UsageForm initial={initial} dbReady={dbReady} />
     </AppShell>

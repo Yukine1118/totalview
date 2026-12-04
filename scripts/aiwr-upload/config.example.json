@@ -52,6 +52,11 @@
       "bot": "真實持股",
       "file": "/absolute/path/to/tw-real-DEMO/report.md",
       "summary": { "section": "摘要", "max_chars": 280 }
+    },
+    {
+      "type": "ai_usage",
+      "bot": "用量收集",
+      "file": "usage/latest.json"
     }
   ]
 }

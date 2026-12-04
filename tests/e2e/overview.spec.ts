@@ -15,11 +15,13 @@ test.describe("總覽頁(DEMO)", () => {
     await expect(page.getByTitle("範例資料,不是真實數字")).toHaveCount(3);
   });
 
-  test("四個 AI 服務卡片,含自動/手動來源", async ({ page }) => {
+  test("五個 AI 服務卡片,含自動/手動來源", async ({ page }) => {
     await page.goto("/");
-    for (const s of ["Claude Pro", "Gemini Pro", "Grok Premium", "Google AI Studio"]) {
+    for (const s of ["Claude Pro", "Gemini Pro", "Antigravity", "Grok Premium", "Google AI Studio"]) {
       await expect(page.locator(`[data-service="${s}"]`)).toBeVisible();
     }
+    await expect(page.locator('[data-service="Antigravity"]')).toContainText("自動");
+    await expect(page.locator('[data-service="Antigravity"] [data-bucket="5h"]')).toContainText("5 小時桶");
     await expect(page.locator('[data-service="Google AI Studio"]')).toContainText("自動");
     await expect(page.locator('[data-service="Google AI Studio"]')).toContainText("無資料");
   });

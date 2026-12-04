@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { AI_SERVICES } from "@/lib/usage/types";
+
+const AI_SERVICE_ERROR = `只能是 ${AI_SERVICES.map((s) => `"${s}"`).join("、")}`;
 
 /**
  * aiwr/v1:Grok bot 回報最後附上的 JSON 格式。
@@ -40,11 +43,14 @@ export const botStatusSchema = z
 
 export const aiUsageSchema = z
   .object({
-    service: z.enum(["Claude Pro", "Gemini Pro", "Grok Premium", "Google AI Studio"], {
-      errorMap: () => ({ message: '只能是 "Claude Pro"、"Gemini Pro"、"Grok Premium"、"Google AI Studio"' }),
+    service: z.enum(AI_SERVICES, {
+      errorMap: () => ({ message: AI_SERVICE_ERROR }),
     }),
     used_pct: num.min(0, "介於 0–100").max(100, "介於 0–100").nullable(),
     reset_at: isoTime.nullable().optional(),
+    /** Antigravity 的 5 小時桶。舊資料沒有這兩欄,仍然合法 */
+    used_pct_5h: num.min(0, "介於 0–100").max(100, "介於 0–100").nullable().optional(),
+    reset_at_5h: isoTime.nullable().optional(),
     source: z.enum(["auto", "manual"]).default("manual"),
     note: text(300).optional(),
     as_of: isoTime,

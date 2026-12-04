@@ -7,7 +7,7 @@
 - 網站:https://ai-war-room-gamma.vercel.app(GitHub 登入,只限 Yukine1118)
 - 已完成:總覽、真實/模擬部位、貼 JSON 匯入 + 歷史還原、GitHub 工作進度、AI 用量手動更新、產生 bot 指令、
   自動匯入 `POST /api/ingest` + 本機上傳腳本 `scripts/aiwr-upload`。
-- AI 用量四個服務都只能手動(查證見 `docs/ai-usage-feasibility.md`)。
+- AI 用量:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
 ## 待使用者決定的問題
@@ -15,6 +15,12 @@
 - 台股休市日清單(`src/config/freshness.ts` 的 `TW_MARKET_HOLIDAYS`)尚未填。
 
 ## 紀錄
+
+### 2026-12-03 · Grok(Cursor)
+- 做了什麼:總覽「AI 額度」加上第五張卡 Antigravity(週額度是主數字,5 小時桶是第二行)。上傳腳本新增 `ai_usage` 來源,可讀本機 JSON 或 `agy usage --json`;檔案缺失或無效只警告,不擋持股上傳。自動用量過期門檻從 15 分鐘改成 26 小時。`/import/usage` 文案改成:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 與 Grok Bot 部分可自動。
+- 為什麼 / 重要決定:2026-12-03 實測 Antigravity CLI 和 Gemini App 不是同一個額度池,所以 Gemini Pro 維持手動。Grok 完整額度仍沒有公開 API,只允許既有的 `source: "auto"` 並用 note 說明只含 Bot,沒有新增必填欄位。5 小時桶是選填 `used_pct_5h` / `reset_at_5h`,舊資料仍過 schema。1970/epoch 的 reset 不寫。3p 桶不另開卡片。手動儲存 Antigravity 只寫週額度,不把舊的 5 小時數字標成剛剛看到的。
+- 改了哪些設定(環境變數、migration、需要使用者手動做的事):沒有新環境變數,也沒有 Supabase migration(`aiwr_items.key` / `payload` 沒有服務名稱的 check)。本機要自己跑收集程式,把 `usage/latest.json` 寫在設定檔旁邊(該目錄已 gitignore)。收集程式不在這個 repo。
+- 還沒完成 / 下一步:等使用者審查 PR 再合併。Google AI Studio 是否改走 Cloud Monitoring 仍未決定。
 
 ### 2026-12-02 · Claude Code
 - 做了什麼:把「開始前讀交接、結束前寫交接」設成各工具自動載入的固定規則:

@@ -255,6 +255,87 @@ describe("aiwr-upload 防守", () => {
     expect(buildReports(unit, dir, io, emptyWatermark()).reports[0].positions?.[0].items[0].avg_cost).toBe(10);
   });
 
+  it("用量檔缺失或無效只警告,持股仍送出,壞檔裡的數字不會進報告", () => {
+    const dir = tempDir();
+    writeFileSync(path.join(dir, "holdings.csv"), "symbol,qty,avg_cost,cost_date\n9999,1,10,2026-11-01\n");
+    const missing = parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [
+        { type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv" },
+        { type: "ai_usage", bot: "用量收集", file: "usage/latest.json" },
+      ],
+    });
+    const skipped = buildReports(missing, dir, io, emptyWatermark());
+    expect(skipped.reports.map((r) => r.bot)).toEqual(["真實持股"]);
+    expect(skipped.reports[0].positions?.[0].items[0].symbol).toBe("9999");
+    expect(skipped.reports[0].ai_usage).toBeUndefined();
+    expect(skipped.warnings.some((w) => w.includes("略過"))).toBe(true);
+
+    writeFileSync(path.join(dir, "bad.json"), JSON.stringify({ ai_usage: [{ service: "Antigravity", used_pct: 77.7 }] }));
+    const bad = parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [
+        { type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv" },
+        { type: "ai_usage", bot: "用量收集", file: "bad.json" },
+      ],
+    });
+    const builtBad = buildReports(bad, dir, io, emptyWatermark());
+    expect(builtBad.reports).toHaveLength(1);
+    expect(builtBad.reports[0].ai_usage).toBeUndefined();
+    expect(JSON.stringify(builtBad.reports)).not.toContain("77.7");
+    expect(builtBad.warnings.some((w) => w.includes("略過"))).toBe(true);
+  });
+
+  it("用量 JSON 會併進同一個 bot,不另造時間", () => {
+    const dir = tempDir();
+    writeFileSync(path.join(dir, "holdings.csv"), "symbol,qty,avg_cost,cost_date\n9999,1,10,2026-11-01\n");
+    writeFileSync(
+      path.join(dir, "usage.json"),
+      JSON.stringify({
+        ai_usage: [
+          {
+            service: "Antigravity",
+            used_pct: 20,
+            used_pct_5h: 0,
+            reset_at: "2026-12-08T13:39:46Z",
+            source: "auto",
+            note: "DEMO",
+            as_of: "2026-12-03T18:00:00+08:00",
+          },
+          {
+            service: "Grok Premium",
+            used_pct: 12,
+            source: "auto",
+            note: "DEMO:只含 Grok Bot,不含完整 Premium",
+            as_of: "2026-12-03T18:00:00+08:00",
+          },
+        ],
+      }),
+    );
+    const config = parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [
+        { type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv" },
+        { type: "ai_usage", bot: "真實持股", file: "usage.json" },
+      ],
+    });
+    const built = buildReports(config, dir, io, emptyWatermark(), new Date("1999-01-01T00:00:00Z"));
+    expect(parseImport(JSON.stringify(built.reports)).ok).toBe(true);
+    expect(JSON.stringify(built.reports)).not.toContain("1999-01-01");
+    const real = byBot(built.reports, "真實持股");
+    expect(real.positions?.[0].items[0].symbol).toBe("9999");
+    expect(real.ai_usage?.map((item) => item.service)).toEqual(["Antigravity", "Grok Premium"]);
+    expect(real.ai_usage?.[0]).toMatchObject({ used_pct: 20, used_pct_5h: 0, source: "auto" });
+    expect(real.ai_usage?.[1]).toMatchObject({ source: "auto", note: "DEMO:只含 Grok Bot,不含完整 Premium" });
+    expect(built.warnings.some((w) => w.includes("用量"))).toBe(false);
+  });
+
+  it("範例設定檔含 ai_usage,路徑是假的", () => {
+    const example = JSON.parse(readFileSync(path.join(__dirname, "../../scripts/aiwr-upload/config.example.json"), "utf8"));
+    const cfg = parseConfig(example);
+    expect(cfg.sources.find((s) => s.type === "ai_usage")).toMatchObject({ bot: "用量收集", file: "usage/latest.json" });
+  });
+
   it("欄名可以改成中文,成本日和價格日仍然分開", () => {
     const dir = tempDir();
     writeFileSync(path.join(dir, "positions.csv"), "代號,股數,成本,收盤,成本日,價格日\n8888,10,20,21,2026-11-01,2026-11-20\n");

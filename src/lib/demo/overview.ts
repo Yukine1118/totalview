@@ -32,6 +32,17 @@ export function demoOverview(now: Date = new Date()): Overview {
           note: "DEMO:接近 24 小時沒更新 → 即將過期",
         },
         {
+          service: "Antigravity",
+          usedPct: 20,
+          resetAt: later(24 * 6),
+          usedPct5h: 35,
+          resetAt5h: later(4),
+          source: "auto",
+          bot: "用量收集",
+          asOf: ago(2 * 60),
+          note: "DEMO:週額度是主數字,下一行是 5 小時桶",
+        },
+        {
           service: "Grok Premium",
           usedPct: 95,
           resetAt: later(52),

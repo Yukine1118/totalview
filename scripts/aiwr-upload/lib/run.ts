@@ -65,6 +65,10 @@ export async function runUpload(opts: RunOptions): Promise<number> {
     const wm = loadWatermark(diskIo.exists(wmPath) ? diskIo.read(wmPath) : null);
     const built = buildReports(config, configDir, diskIo, wm);
     for (const warning of built.warnings) stderr(`注意:${warning}\n`);
+    if (built.reports.length === 0) {
+      stderr("這次沒有可送出的資料\n");
+      return 0;
+    }
     const body = JSON.stringify(built.reports, null, 2);
     const parsed = parseImport(body);
     if (!parsed.ok) throw new UploadError(`組成的 JSON 無法通過匯入檢查:\n${issuesText(parsed)}`);
