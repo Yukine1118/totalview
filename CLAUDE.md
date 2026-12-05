@@ -20,10 +20,10 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
 ## 硬性原則(最高優先,任何改動都不能違反)
 1. 部署 Vercel,手機與電腦都要好看(RWD)。
 2. **一定要登入才能看**:GitHub OAuth,只允許帳號 `Yukine1118`(同時比對數字 id `ALLOWED_GITHUB_ID`)。不靠隱藏網址。
-   - `src/middleware.ts` 擋所有頁面與 `/api/*`,只放行 `/login`、`/api/auth/*`,以及**路徑完全等於** `/api/ingest`(子路徑、`/api/ingests` 都不放行)。
+   - `src/middleware.ts` 擋所有頁面與 `/api/*`,只放行 `/login`、`/api/auth/*`、**路徑完全等於** `/api/ingest`(子路徑、`/api/ingests` 都不放行),以及**路徑完全等於** `/robots.txt`。`/robots.txt` 的內容是 `User-agent: *` 與 `Disallow: /`(禁止整站);`/robots`、`/robots.txt/` 等相近路徑仍要登入。頁面的 noindex 維持 `src/app/layout.tsx` 的 `robots: { index: false, follow: false }`,不因這份檔案改變。
    - `/api/ingest` 不靠 GitHub 登入,只認環境變數 `INGEST_TOKEN`。沒設定就回 503,不寫入。比對是常數時間。回應不含庫裡的資料。
    - 伺服器端讀「給人看的資料」前仍用 `getAllowedSession()` 檢查一次。
-   - 新增頁面 / API 時,把路徑加進 `tests/e2e/auth.spec.ts` 的清單。`/api/ingest` 改測 `tests/e2e/ingest.spec.ts`,相近路徑仍留在登入清單。
+   - 新增頁面 / API 時,把路徑加進 `tests/e2e/auth.spec.ts` 的清單。`/api/ingest` 改測 `tests/e2e/ingest.spec.ts`,相近路徑仍留在登入清單。`/robots.txt` 是公開的禁止爬取檔,不放進要導向登入的頁面清單。
 3. 網站以唯讀為主。寫入只有兩條,都進同一套版本歷史(可還原):登入後貼 JSON,或本機腳本用 token `POST /api/ingest`(先驗證,不合法就不寫)。**不做任何下單或交易功能。**
 4. **不存放任何有交易或提款權限的 key。** secret 只放 `.env.local` / Vercel 環境變數。`SUPABASE_SERVICE_ROLE_KEY` 只在伺服器端用,禁止 `NEXT_PUBLIC_` 前綴。commit 前跑 `npm run check:secrets`。
 5. **不編造數據。** 沒資料顯示「無資料」;範例資料一律標示 **DEMO**。匯率沒有來源就不換算。
@@ -89,7 +89,7 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 ## 目錄
 - `src/auth.ts` 登入設定、`getAllowedSession()`
 - `src/lib/allowlist.ts` 白名單判斷(純函式,有單元測試)
-- `src/middleware.ts` 全站守門
+- `src/middleware.ts` 全站守門;`public/robots.txt` 精確路徑公開,內容禁止整站
 - `src/components/` 共用 UI(`AppShell`、`Card`、`ThemeToggle`、`DataTime`(資料時間 + 過期警示)、`Section`、`DemoBadge`)
 - `src/components/overview/` 總覽頁元件(`UsageCards`、`BotFlow`、`GithubProgressCard`)
 - `src/components/portfolio/` 部位頁元件(`PortfolioView`、`StrategyTable`);`src/components/charts.tsx`(`Sparkline`、`EquityChart`,純 SVG)

@@ -4,6 +4,7 @@ import { loginAs } from "./helpers";
 // 之後每加一個頁面 / API,就加進這兩個清單。
 // /api/ingest 故意不在這裡:它不走 GitHub 登入,只認 INGEST_TOKEN(見 ingest.spec.ts)。
 // 路徑必須完全等於 /api/ingest,所以下面把相近路徑留在清單裡。
+// /robots.txt 是公開的禁止爬取檔,不放進 PAGES;見下面第一個測試。
 const PAGES = [
   "/",
   "/portfolio/real",
@@ -18,6 +19,21 @@ const PAGES = [
 const APIS = ["/api/me", "/api/anything", "/api/ingest/extra", "/api/ingests"];
 
 test.describe("未登入", () => {
+  test("/robots.txt 不用登入且禁止整站,受保護頁面仍導向 /login", async ({ page, request }) => {
+    const res = await request.get("/robots.txt", { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    expect(res.headers().location).toBeFalsy();
+    const type = res.headers()["content-type"] ?? "";
+    expect(type).toContain("text/plain");
+    const body = (await res.text()).replace(/\r\n/g, "\n");
+    expect(body).toBe("User-agent: *\nDisallow: /\n");
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("button", { name: "用 GitHub 登入" })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+  });
+
   for (const path of PAGES) {
     test(`頁面 ${path} 會被導向 /login`, async ({ page }) => {
       await page.goto(path);
