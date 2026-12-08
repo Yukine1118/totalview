@@ -398,6 +398,13 @@ describe("aiwr-upload 取消的交易列", () => {
     return byBot(buildReports(twPaperConfig(dir), dir, io, emptyWatermark()).reports, "台股模擬交易室/trend_ma").trades ?? [];
   }
 
+  function trendMaTradeCount(dir: string, wm = emptyWatermark()): number | null {
+    const item = byBot(buildReports(twPaperConfig(dir), dir, io, wm).reports, "台股模擬交易室").strategies?.items.find(
+      (row) => row.name === "trend_ma",
+    );
+    return item?.trades ?? null;
+  }
+
   const buy = "2026-12-01,trend_ma,2330,BUY,1000,1,10,10000,1,0,40000,0,進場";
   const sell = "2026-12-05,trend_ma,2330,SELL,1000,1,12,12000,1,0,52000,2000,出場";
   const cancel = "2026-12-07,trend_ma,3661,BUY_CANCEL,,,,,,,,,金額不足最低下單";
@@ -429,6 +436,55 @@ describe("aiwr-upload 取消的交易列", () => {
   it("看不懂又不是取消的方向照舊報錯", () => {
     const dir = twPaperDir(["2026-12-06,trend_ma,2317,HOLD,100,1,10,1000,1,0,0,0,"]);
     expect(() => trendMaTrades(dir)).toThrow(/看不懂的買賣方向/);
+  });
+
+  it("有取消列時,策略績效的交易數扣掉沒成交的列", () => {
+    const dir = twPaperDir([
+      buy,
+      sell,
+      cancel,
+      "2026-12-07,trend_ma,3661,SELL_CANCEL,,,,,,,,,取消賣出",
+      "2026-12-07,trend_ma,3661,cancelled,,,,,,,,,",
+    ]);
+    expect(trendMaTradeCount(dir)).toBe(2);
+    expect(trendMaTradeCount(twPaperDir([cancel, "2026-12-07,trend_ma,3661,SELL_CANCEL,,,,,,,,,"]))).toBe(0);
+  });
+
+  it("沒有取消列時,交易數仍是成交列數,含水位已送過的", () => {
+    const dir = twPaperDir([buy, sell]);
+    expect(trendMaTradeCount(dir)).toBe(2);
+    const first = buildReports(twPaperConfig(dir), dir, io, emptyWatermark());
+    expect(trendMaTradeCount(dir, { version: 1, sent: first.hashesByBot })).toBe(2);
+    expect(byBot(buildReports(twPaperConfig(dir), dir, io, { version: 1, sent: first.hashesByBot }).reports, "台股模擬交易室/trend_ma").trades).toBeUndefined();
+  });
+
+  it("crypto_paper 的交易數套用同一規則", () => {
+    function cryptoCount(rows: string[]): number | null {
+      const dir = mkdtempSync(path.join(tmpdir(), "aiwr-cancel-crypto-"));
+      dirs.push(dir);
+      writeFileSync(path.join(dir, "ledger.json"), JSON.stringify({ positions: {}, last_processed_date: "2026-12-07" }));
+      const cryptoHeader = "date,strategy,symbol,side,qty,price,fee,slippage,reason";
+      writeFileSync(path.join(dir, "trades.csv"), [cryptoHeader, ...rows].join("\n") + "\n");
+      const config = parseConfig({
+        endpoint: "https://example.com/api/ingest",
+        sources: [
+          {
+            type: "crypto_paper",
+            parent_bot: "模擬交易室",
+            root: dir,
+            trades: "trades.csv",
+            strategies: [{ name: "mean", ledger: "ledger.json" }],
+          },
+        ],
+      });
+      const item = byBot(buildReports(config, dir, io, emptyWatermark()).reports, "模擬交易室").strategies?.items.find((row) => row.name === "mean");
+      return item?.trades ?? null;
+    }
+
+    const filled = "2026-12-01,mean,BTCUSDT,buy,0.01,100,0.1,0,DEMO";
+    const filledLater = "2026-12-03,mean,BTCUSDT,sell,0.01,110,0.1,0,DEMO";
+    expect(cryptoCount([filled, filledLater])).toBe(2);
+    expect(cryptoCount([filled, "2026-12-02,mean,BTCUSDT,BUY_CANCEL,,,,,"])).toBe(1);
   });
 });
 

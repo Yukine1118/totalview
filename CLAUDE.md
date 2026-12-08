@@ -44,6 +44,7 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
   區塊:ai_usage、bot_status、positions、trades、equity_snapshots、strategies;每筆都有 bot 名稱與資料時間(含時區)。
 - 自動:本機腳本 `scripts/aiwr-upload` 讀 bot 的檔案,編成同一種 JSON,`POST /api/ingest`(Bearer `INGEST_TOKEN`)。
   和貼上共用解析器與版本歷史。內容和該 bot 最新一版相同就略過,不新增版本。交易有本機水位,只送一次。
+  策略績效的交易次數(`strategies.items[].trades`)在 `scripts/aiwr-upload` 的 `mapTrades` 計算,台股與加密貨幣模擬共用:成交列數,含水位已送過的,不含取消(未成交)列。網站只顯示這個數字。
   也可附帶本機用量 JSON(`type: ai_usage`),用來送 Antigravity 與 Grok Bot 額度;檔案缺失或無效只警告,不擋持股上傳。
   做法與你要手動做的設定見 `docs/ingest.md`。檔案欄位假設見 `scripts/aiwr-upload/README.md`。
 - 給 Grok 的格式說明:`docs/grok-output-format.md`(第 4 階段產出)。

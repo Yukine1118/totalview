@@ -17,6 +17,12 @@
 ## 紀錄
 
 ### 2026-12-08 · Grok(Cursor)
+- 做了什麼:策略績效的交易次數改為只算成交列。`mapTrades` 回傳的 `count` 原本是交易檔列數(取消列也被算進去);現在在略過取消列時用同一個 `isCancelledSide` 不計入。`tw_paper` 與 `crypto_paper` 都用這個 `count`。網站端沒有重算。單元測試在 `tests/unit/aiwr-upload.test.ts`:有取消列時扣掉,沒有取消列時(含水位已送過的)數字不變。
+- 為什麼 / 重要決定:交易數要表示成交筆數。判斷不另寫一份,沿用 PR #5 的 `CANCELLED_SIDE`。水位已送過的成交仍算,只有取消列不算。
+- 改了哪些設定(環境變數、migration、需要使用者手動做的事):沒有。沒有動部署設定。箱上執行副本要同步 `scripts/aiwr-upload/lib/map.ts`(說明在同目錄 `README.md`)。
+- 還沒完成 / 下一步:等使用者審查 PR 再合併,不要直接合併。合併後把上述檔案同步到箱上 `/workspace/shared-tools/aiwr-upload/app`,再跑一次上傳,畫面上的交易數才會更新。
+
+### 2026-12-08 · Grok(Cursor)
 - 做了什麼:`scripts/aiwr-upload` 的 `mapTrades` 在欄位檢查之前略過沒成交的取消列。方向符合 `^(?:(?:buy|sell)[_-]?)?cancel(?:l?ed)?$`(不分大小寫,`-` / `_` 不拘,例如 BUY_CANCEL、sell-cancel、Cancelled)就 `continue`。真正的 buy/sell 缺時間、代號、方向、數量或價格仍報錯;其他看不懂的方向仍報錯。單元測試在 `tests/unit/aiwr-upload.test.ts`。
 - 為什麼 / 重要決定:台股模擬交易室帳本有 BUY_CANCEL 這類列,數量與價格是空白,原本的欄位檢查會整次上傳失敗。箱上執行副本已在 2026-12-08 套用同一 patch 並上傳成功;這個 PR 只讓公開 repo 同步,沒有改其他上傳邏輯。
 - 改了哪些設定(環境變數、migration、需要使用者手動做的事):沒有。沒有動部署設定。
