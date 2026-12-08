@@ -217,6 +217,8 @@ function mapTrades(opts: {
   const trades: Trade[] = [];
   const hashes: string[] = [];
   const times: string[] = [];
+  // 策略績效的交易數:已成交列(含水位已送過的)。取消列用同一個 isCancelledSide,不算。
+  let count = 0;
   for (const row of rows) {
     const executedRaw = cell(row, ["executed_at", "time", "timestamp", "date"], opts.columns?.executed_at);
     const symbol = cell(row, ["symbol", "code", "pair", "ticker", "代號"], opts.columns?.symbol);
@@ -224,6 +226,7 @@ function mapTrades(opts: {
     const qtyRaw = cell(row, ["qty", "quantity", "size", "shares", "股數"], opts.columns?.qty);
     const priceRaw = cell(row, ["price", "fill_price"], opts.columns?.price);
     if (sideRaw && isCancelledSide(sideRaw)) continue;
+    count += 1;
     if (!executedRaw || !symbol || !sideRaw || qtyRaw === undefined || priceRaw === undefined) {
       throw new UploadError(`${opts.bot} 有一列交易缺少時間、代號、方向、數量或價格`);
     }
@@ -256,7 +259,7 @@ function mapTrades(opts: {
   }
   trades.sort((a, b) => Date.parse(a.executed_at) - Date.parse(b.executed_at) || a.symbol.localeCompare(b.symbol));
   if (trades.length > 500) throw new UploadError(`${opts.bot} 這次要送的新交易超過 500 筆。請先分批,或確認水位檔。`);
-  return { trades, hashes, count: rows.length, times };
+  return { trades, hashes, count, times };
 }
 
 function ohlcNames(symbol: string, pattern: string): string[] {
