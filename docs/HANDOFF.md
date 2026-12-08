@@ -16,6 +16,12 @@
 
 ## 紀錄
 
+### 2026-12-08 · Grok(Cursor)
+- 做了什麼:`scripts/aiwr-upload` 的 `mapTrades` 在欄位檢查之前略過沒成交的取消列。方向符合 `^(?:(?:buy|sell)[_-]?)?cancel(?:l?ed)?$`(不分大小寫,`-` / `_` 不拘,例如 BUY_CANCEL、sell-cancel、Cancelled)就 `continue`。真正的 buy/sell 缺時間、代號、方向、數量或價格仍報錯;其他看不懂的方向仍報錯。單元測試在 `tests/unit/aiwr-upload.test.ts`。
+- 為什麼 / 重要決定:台股模擬交易室帳本有 BUY_CANCEL 這類列,數量與價格是空白,原本的欄位檢查會整次上傳失敗。箱上執行副本已在 2026-12-08 套用同一 patch 並上傳成功;這個 PR 只讓公開 repo 同步,沒有改其他上傳邏輯。
+- 改了哪些設定(環境變數、migration、需要使用者手動做的事):沒有。沒有動部署設定。
+- 還沒完成 / 下一步:等使用者審查 PR 再合併,不要直接合併。
+
 ### 2026-12-03 · Grok(Cursor)
 - 做了什麼:總覽「AI 額度」加上第五張卡 Antigravity(週額度是主數字,5 小時桶是第二行)。上傳腳本新增 `ai_usage` 來源,可讀本機 JSON 或 `agy usage --json`;檔案缺失或無效只警告,不擋持股上傳。自動用量過期門檻從 15 分鐘改成 26 小時。`/import/usage` 文案改成:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 與 Grok Bot 部分可自動。
 - 為什麼 / 重要決定:2026-12-03 實測 Antigravity CLI 和 Gemini App 不是同一個額度池,所以 Gemini Pro 維持手動。Grok 完整額度仍沒有公開 API,只允許既有的 `source: "auto"` 並用 note 說明只含 Bot,沒有新增必填欄位。5 小時桶是選填 `used_pct_5h` / `reset_at_5h`,舊資料仍過 schema。1970/epoch 的 reset 不寫。3p 桶不另開卡片。手動儲存 Antigravity 只寫週額度,不把舊的 5 小時數字標成剛剛看到的。

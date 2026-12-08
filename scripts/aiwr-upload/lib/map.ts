@@ -60,6 +60,13 @@ function mustRead(io: Io, abs: string, label: string): string {
   return io.read(abs);
 }
 
+/** 沒成交的取消列(如 BUY_CANCEL、SELL_CANCEL),大小寫與 - / _ 不拘 */
+const CANCELLED_SIDE = /^(?:(?:buy|sell)[_-]?)?cancel(?:l?ed)?$/i;
+
+function isCancelledSide(raw: string): boolean {
+  return CANCELLED_SIDE.test(raw.trim());
+}
+
 function parseSide(raw: string): "buy" | "sell" {
   const trimmed = raw.trim();
   if (BUY.has(trimmed) || BUY.has(trimmed.toLowerCase())) return "buy";
@@ -216,6 +223,7 @@ function mapTrades(opts: {
     const sideRaw = cell(row, ["side", "direction"], opts.columns?.side);
     const qtyRaw = cell(row, ["qty", "quantity", "size", "shares", "股數"], opts.columns?.qty);
     const priceRaw = cell(row, ["price", "fill_price"], opts.columns?.price);
+    if (sideRaw && isCancelledSide(sideRaw)) continue;
     if (!executedRaw || !symbol || !sideRaw || qtyRaw === undefined || priceRaw === undefined) {
       throw new UploadError(`${opts.bot} 有一列交易缺少時間、代號、方向、數量或價格`);
     }

@@ -359,6 +359,79 @@ describe("aiwr-upload 防守", () => {
   });
 });
 
+describe("aiwr-upload 取消的交易列", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    dirs.length = 0;
+  });
+
+  const header = "date,strategy,code,side,shares,open,price,notional,fee,tax,cash_after,pnl,reason";
+
+  function twPaperDir(tradeRows: string[]): string {
+    const dir = mkdtempSync(path.join(tmpdir(), "aiwr-cancel-"));
+    dirs.push(dir);
+    writeFileSync(path.join(dir, "positions.csv"), "strategy,code,market,shares,cost,entry_date,entry_price,last_close\ntrend_ma,2330,TWSE,1000,10000,2026-12-01,10,11\n");
+    writeFileSync(path.join(dir, "equity.csv"), "date,strategy,cash,market_value,equity,n_pos,cum_fee,cum_tax,cum_div,max_dd\n2026-12-07,trend_ma,40000,11000,51000,1,0,0,0,0\n");
+    writeFileSync(path.join(dir, "trades.csv"), [header, ...tradeRows].join("\n") + "\n");
+    return dir;
+  }
+
+  function twPaperConfig(dir: string) {
+    return parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [
+        {
+          type: "tw_paper",
+          parent_bot: "台股模擬交易室",
+          root: dir,
+          positions: "positions.csv",
+          equity: "equity.csv",
+          trades: "trades.csv",
+          strategies: [{ name: "trend_ma" }],
+        },
+      ],
+    });
+  }
+
+  function trendMaTrades(dir: string) {
+    return byBot(buildReports(twPaperConfig(dir), dir, io, emptyWatermark()).reports, "台股模擬交易室/trend_ma").trades ?? [];
+  }
+
+  const buy = "2026-12-01,trend_ma,2330,BUY,1000,1,10,10000,1,0,40000,0,進場";
+  const sell = "2026-12-05,trend_ma,2330,SELL,1000,1,12,12000,1,0,52000,2000,出場";
+  const cancel = "2026-12-07,trend_ma,3661,BUY_CANCEL,,,,,,,,,金額不足最低下單";
+
+  it("取消列(BUY_CANCEL、sell-cancel、Cancelled)被略過,正常買賣照常", () => {
+    const dir = twPaperDir([
+      buy,
+      sell,
+      cancel,
+      "2026-12-07,trend_ma,3661,sell-cancel,,,,,,,,,取消賣出",
+      "2026-12-07,trend_ma,3661,Cancelled,,,,,,,,,",
+    ]);
+    const trades = trendMaTrades(dir);
+    expect(trades.map((t) => [t.symbol, t.side, t.qty, t.price])).toEqual([
+      ["2330", "buy", 1000, 10],
+      ["2330", "sell", 1000, 12],
+    ]);
+  });
+
+  it("只有取消列時不報錯,也不送交易", () => {
+    expect(trendMaTrades(twPaperDir([cancel]))).toEqual([]);
+  });
+
+  it("buy 列缺價格仍然報錯", () => {
+    const dir = twPaperDir([buy, "2026-12-06,trend_ma,2317,BUY,100,1,,,,,,"]);
+    expect(() => trendMaTrades(dir)).toThrow(/缺少時間、代號、方向、數量或價格/);
+  });
+
+  it("看不懂又不是取消的方向照舊報錯", () => {
+    const dir = twPaperDir(["2026-12-06,trend_ma,2317,HOLD,100,1,10,1000,1,0,0,0,"]);
+    expect(() => trendMaTrades(dir)).toThrow(/看不懂的買賣方向/);
+  });
+});
+
 describe("runUpload", () => {
   const dirs: string[] = [];
   afterEach(() => {
