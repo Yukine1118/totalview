@@ -52,20 +52,20 @@ export function AppShell({
               >
                 <button
                   type="submit"
-                  className="rounded-md border border-border px-2 py-1 text-xs text-muted hover:text-fg"
+                  className="min-h-9 rounded-md border border-border px-2.5 py-1 text-xs text-muted hover:text-fg"
                 >
                   登出{login ? ` ${login}` : ""}
                 </button>
               </form>
             </div>
           </div>
-          <nav className="mt-2 flex gap-4 overflow-x-auto text-sm">
+          <nav className="mt-1 -mb-2 flex gap-4 overflow-x-auto text-sm">
             {NAV.map((n) => (
               <Link
                 key={n.href}
                 href={n.href}
                 aria-current={active === n.href ? "page" : undefined}
-                className={`whitespace-nowrap ${
+                className={`whitespace-nowrap py-2 ${
                   active === n.href ? "border-b-2 border-accent font-bold text-fg" : "text-muted hover:text-fg"
                 }`}
               >

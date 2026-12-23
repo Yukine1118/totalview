@@ -49,6 +49,9 @@ next-env.d.ts
 /usage/
 scripts/aiwr-upload/usage/
 *.key
+# 自動匯入 token 檔(只放本機,不可 commit)
+.ingest_token
+*.token
 service-account*.json
 
 # test outputs
