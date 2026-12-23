@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dropIssuesAfterTypeError, zodV3Messages } from "@/lib/zodV3Messages";
 import { UploadError } from "./types";
 
 const columnsSchema = z
@@ -145,12 +146,31 @@ const aiUsageSourceSchema = z
 
 export type SummarySpec = z.infer<typeof summarySchema>;
 
+function canParseUrl(value: string): boolean {
+  try {
+    return Boolean(new URL(value));
+  } catch {
+    return false;
+  }
+}
+
+const SOURCE_TYPES = ["crypto_paper", "tw_paper", "tw_real", "report", "ai_usage"] as const;
+
 export const uploadConfigSchema = z
   .object({
-    endpoint: z.string().url(),
+    // v3 的 .url() 只檢查 new URL() 能不能解析、不改值;v4 部分版本會把值正規化成 href,所以自己檢查
+    endpoint: z.string().refine(canParseUrl, "Invalid url"),
     watermark: z.string().min(1).optional(),
     sources: z
-      .array(z.discriminatedUnion("type", [cryptoSchema, twPaperSchema, twRealSchema, reportSchema, aiUsageSourceSchema]))
+      .array(
+        z.discriminatedUnion("type", [cryptoSchema, twPaperSchema, twRealSchema, reportSchema, aiUsageSourceSchema], {
+          // v4 的 issue 不帶可用的 type 清單;沿用 v3 的 invalid_union_discriminator 訊息
+          error: (issue) =>
+            issue.code === "invalid_union"
+              ? `Invalid discriminator value. Expected ${SOURCE_TYPES.map((t) => `'${t}'`).join(" | ")}`
+              : undefined,
+        }),
+      )
       .min(1),
   })
   .strict();
@@ -190,9 +210,9 @@ export function assertEndpoint(endpoint: string): void {
 
 export function parseConfig(raw: unknown): UploadConfig {
   rejectSecrets(raw, "");
-  const parsed = uploadConfigSchema.safeParse(raw);
+  const parsed = uploadConfigSchema.safeParse(raw, { error: zodV3Messages });
   if (!parsed.success) {
-    const msg = parsed.error.issues.map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`).join("\n");
+    const msg = dropIssuesAfterTypeError(parsed.error.issues).map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`).join("\n");
     throw new UploadError(`設定檔格式不對:\n${msg}`);
   }
   assertEndpoint(parsed.data.endpoint);

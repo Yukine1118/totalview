@@ -1,5 +1,6 @@
 import { findNodeAtLocation, parse, parseTree, printParseErrorCode, type ParseError } from "jsonc-parser";
-import type { ZodIssue } from "zod";
+import type { z } from "zod";
+import { dropIssuesAfterTypeError, zodV3Messages } from "@/lib/zodV3Messages";
 import { reportSchema, reportToItems, type ImportItem, type Report } from "./schema";
 
 /**
@@ -112,10 +113,39 @@ const JSON_ERROR_ZH: Record<string, string> = {
   InvalidCharacter: "字串裡有不合法的字元(換行要寫成 \\n)",
 };
 
-function zodMessage(issue: ZodIssue): string {
+type PathKey = string | number;
+
+/** zod v4 的 path 型別含 symbol;JSON 不會出現 symbol,這裡統一轉成字串 */
+function jsonPath(path: readonly PropertyKey[]): PathKey[] {
+  return path.map((p) => (typeof p === "symbol" ? String(p) : p));
+}
+
+/** 取 issue 所在欄位的原始值;欄位不存在回傳 undefined */
+function valueAt(root: unknown, path: readonly PathKey[]): unknown {
+  let cur: unknown = root;
+  for (const key of path) {
+    if (cur === null || typeof cur !== "object" || !Object.prototype.hasOwnProperty.call(cur, key)) return undefined;
+    cur = (cur as Record<PathKey, unknown>)[key];
+  }
+  return cur;
+}
+
+/**
+ * 錯誤訊息和 zod v3 時一樣:
+ * - 多餘欄位 → 列出欄位名稱。
+ * - 型別錯誤而且原值是 undefined / null → 「缺少這個必填欄位」/「不能是 null」。
+ *   v3 靠 issue.received;v4 的 issue 沒有 received(input 預設不回傳),改從原始 JSON 依 path 取值。
+ *   v3 的 enum 遇到非字串回 invalid_type,v4 改成 invalid_value,所以 enum(兩個以上的值)也算。
+ *   literal(只有一個值)在 v3 是 invalid_literal,不套用,維持 schema 上的訊息。
+ */
+function zodMessage(issue: z.core.$ZodIssue, root: unknown): string {
   if (issue.code === "unrecognized_keys") return `不認得的欄位:${issue.keys.join("、")}(請檢查拼字)`;
-  if (issue.code === "invalid_type" && issue.received === "undefined") return "缺少這個必填欄位";
-  if (issue.code === "invalid_type" && issue.received === "null") return "不能是 null";
+  const typeLike = issue.code === "invalid_type" || (issue.code === "invalid_value" && issue.values.length > 1);
+  if (typeLike) {
+    const v = valueAt(root, jsonPath(issue.path));
+    if (v === undefined) return "缺少這個必填欄位";
+    if (v === null) return "不能是 null";
+  }
   return issue.message;
 }
 
@@ -143,17 +173,18 @@ function parseSegment(seg: Segment, index: number): ParsedBlock {
   }
 
   block.bot = typeof (value as { bot?: unknown }).bot === "string" ? (value as { bot: string }).bot : undefined;
-  const result = reportSchema.safeParse(value);
+  const result = reportSchema.safeParse(value, { error: zodV3Messages });
   if (!result.success) {
     const tree = parseTree(seg.text);
-    for (const issue of result.error.issues.slice(0, 20)) {
+    for (const issue of dropIssuesAfterTypeError(result.error.issues).slice(0, 20)) {
+      const path = jsonPath(issue.path);
       // 找到出錯欄位在原文的位置;欄位不存在就往上找父層
       let node = undefined;
-      for (let n = issue.path.length; tree && !node && n >= 0; n--) {
-        node = n === 0 ? tree : findNodeAtLocation(tree, issue.path.slice(0, n));
+      for (let n = path.length; tree && !node && n >= 0; n--) {
+        node = n === 0 ? tree : findNodeAtLocation(tree, path.slice(0, n));
       }
       const pos = node ? at(node.parent?.type === "property" ? node.parent.offset : node.offset) : { line: seg.startLine, column: 1 };
-      block.issues.push({ block: index, bot: block.bot, ...pos, path: pathToString(issue.path), message: zodMessage(issue) });
+      block.issues.push({ block: index, bot: block.bot, ...pos, path: pathToString(path), message: zodMessage(issue, value) });
     }
     return block;
   }

@@ -16,6 +16,15 @@
 
 ## 紀錄
 
+### 2026-12-23 · Claude Code 寫、網站維護驗證
+- 做了什麼:zod 3.25.76 → 4.6.7(修 GHSA-mrhx-c7xc-m3w5,3.x 沒有修正版),移除 `zod-to-json-schema`。
+  `schema.ts` 的 `required_error`/`invalid_type_error`/`errorMap` 改成 v4 `error`;`parse.ts` 不再靠 v3 的 `issue.received`,改從原始 JSON 依 path 取值;
+  新增 `src/lib/zodV3Messages.ts`(沒有自訂訊息時沿用 v3 英文字句、v3 superRefine 執行時機、拿掉 v4 型別錯誤後多跑出來的檢查錯誤);`gen-json-schema.ts` 改用 `z.toJSONSchema()`;新增測試 `tests/unit/zod-messages.test.ts`。
+- 為什麼 / 重要決定:錯誤訊息與 `docs/aiwr-v1.schema.json` 維持和 v3 一樣(schema 檔逐位元組相同)。上傳腳本的 `endpoint` 改用自己的 `new URL()` 檢查,不改寫網址。
+- 改了哪些設定:沒有環境變數或 migration。
+- 已知差異(只影響錯誤訊息或極端值):`strategies.items[].trades` 超過安全整數(2^53)時 v4 會拒絕,v3 接受;數字欄位填 1e999 這類無限大時,訊息從「Number must be finite」變成「應該是數字(不要加引號或單位)」;trades 是負的非整數時少一條「不能小於 0」。
+- 合併後:箱上上傳執行副本要同步 `scripts/aiwr-upload/lib/*`、`src/lib/import/schema.ts`、新檔 `src/lib/zodV3Messages.ts`、`package.json` 與 lock,並重新 `npm ci`。
+
 ### 2026-12-08 · Grok(Cursor)
 - 做了什麼:策略績效的交易次數改為只算成交列。`mapTrades` 回傳的 `count` 原本是交易檔列數(取消列也被算進去);現在在略過取消列時用同一個 `isCancelledSide` 不計入。`tw_paper` 與 `crypto_paper` 都用這個 `count`。網站端沒有重算。單元測試在 `tests/unit/aiwr-upload.test.ts`:有取消列時扣掉,沒有取消列時(含水位已送過的)數字不變。
 - 為什麼 / 重要決定:交易數要表示成交筆數。判斷不另寫一份,沿用 PR #5 的 `CANCELLED_SIDE`。水位已送過的成交仍算,只有取消列不算。

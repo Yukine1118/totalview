@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { reportSchema, type Report } from "@/lib/import/schema";
+import { dropIssuesAfterTypeError, zodV3Messages } from "@/lib/zodV3Messages";
 import { cell, maxDrawdownPct, parseNumber, returnPct } from "./columns";
 import type { AiUsageSource, CryptoSource, ReportSource, SummarySpec, TwPaperSource, TwRealSource, UploadConfig } from "./config";
 import { usageItemsFromFile } from "./usageFile";
@@ -902,9 +903,9 @@ function toReport(draft: Draft): Report {
     ...(draft.summary ? { summary: draft.summary } : {}),
     ...(draft.ai_usage && draft.ai_usage.length > 0 ? { ai_usage: draft.ai_usage } : {}),
   };
-  const parsed = reportSchema.safeParse(report);
+  const parsed = reportSchema.safeParse(report, { error: zodV3Messages });
   if (!parsed.success) {
-    const msg = parsed.error.issues.map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`).join("; ");
+    const msg = dropIssuesAfterTypeError(parsed.error.issues).map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`).join("; ");
     throw new UploadError(`組成的「${draft.bot}」不符合 aiwr/v1:${msg}`);
   }
   return parsed.data;
