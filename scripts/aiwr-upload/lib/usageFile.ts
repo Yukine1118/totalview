@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { aiUsageSchema } from "@/lib/import/schema";
+import { dropIssuesAfterTypeError, zodV3Messages } from "@/lib/zodV3Messages";
 import { parseAgyUsage } from "./agyUsage";
 
 /**
@@ -26,9 +27,9 @@ function isAgy(value: unknown): boolean {
 }
 
 function validateItems(raw: unknown): UsageFileResult {
-  const parsed = z.array(aiUsageSchema).max(10, "最多 10 筆").safeParse(raw);
+  const parsed = z.array(aiUsageSchema).max(10, "最多 10 筆").safeParse(raw, { error: zodV3Messages });
   if (!parsed.success) {
-    const msg = parsed.error.issues
+    const msg = dropIssuesAfterTypeError(parsed.error.issues)
       .slice(0, 3)
       .map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`)
       .join("; ");

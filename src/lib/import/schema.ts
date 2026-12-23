@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AI_SERVICES } from "@/lib/usage/types";
+import { typeError, v3RefineWhen } from "@/lib/zodV3Messages";
 
 const AI_SERVICE_ERROR = `只能是 ${AI_SERVICES.map((s) => `"${s}"`).join("、")}`;
 
@@ -15,26 +16,27 @@ const AI_SERVICE_ERROR = `只能是 ${AI_SERVICES.map((s) => `"${s}"`).join("、
 
 /** 必須帶時區的 ISO 8601 時間,例:2026-11-20T14:35:00+08:00 */
 const isoTime = z
-  .string({ required_error: "必填", invalid_type_error: "應該是文字(時間)" })
+  .string({ error: typeError("必填", "應該是文字(時間)") })
   .regex(
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/,
     "時間格式要像 2026-11-20T14:35:00+08:00(必須有時區)",
   )
   .refine((s) => !Number.isNaN(new Date(s).getTime()), "不是有效的日期時間");
 
-const num = z.number({ required_error: "必填", invalid_type_error: "應該是數字(不要加引號或單位)" }).finite();
+/** v4 的 z.number() 本身就不接受 Infinity / NaN,所以不再加 .finite()(v4 已 deprecated) */
+const num = z.number({ error: typeError("必填", "應該是數字(不要加引號或單位)") });
 const nonNeg = num.nonnegative("不能是負數");
 const text = (max: number) =>
-  z.string({ required_error: "必填", invalid_type_error: "應該是文字" }).trim().min(1, "不能是空字串").max(max, `最多 ${max} 個字`);
+  z.string({ error: typeError("必填", "應該是文字") }).trim().min(1, "不能是空字串").max(max, `最多 ${max} 個字`);
 const currency = z
-  .string({ required_error: "必填", invalid_type_error: "應該是文字" })
+  .string({ error: typeError("必填", "應該是文字") })
   .regex(/^[A-Z]{3,5}$/, "幣別用大寫代碼,例如 TWD、USDT");
-const account = z.enum(["real", "paper"], { errorMap: () => ({ message: '只能是 "real"(真實)或 "paper"(模擬)' }) });
-const market = z.enum(["TW", "CRYPTO"], { errorMap: () => ({ message: '只能是 "TW" 或 "CRYPTO"' }) });
+const account = z.enum(["real", "paper"], { error: () => '只能是 "real"(真實)或 "paper"(模擬)' });
+const market = z.enum(["TW", "CRYPTO"], { error: () => '只能是 "TW" 或 "CRYPTO"' });
 
 export const botStatusSchema = z
   .object({
-    status: z.enum(["ok", "warn", "stop"], { errorMap: () => ({ message: '只能是 "ok"、"warn" 或 "stop"' }) }),
+    status: z.enum(["ok", "warn", "stop"], { error: () => '只能是 "ok"、"warn" 或 "stop"' }),
     last_run_at: isoTime,
     note: text(300).optional(),
     as_of: isoTime,
@@ -44,7 +46,7 @@ export const botStatusSchema = z
 export const aiUsageSchema = z
   .object({
     service: z.enum(AI_SERVICES, {
-      errorMap: () => ({ message: AI_SERVICE_ERROR }),
+      error: () => AI_SERVICE_ERROR,
     }),
     used_pct: num.min(0, "介於 0–100").max(100, "介於 0–100").nullable(),
     reset_at: isoTime.nullable().optional(),
@@ -74,7 +76,7 @@ export const positionsSchema = z
   .object({
     account,
     as_of: isoTime,
-    items: z.array(positionItemSchema, { invalid_type_error: "應該是陣列 [ ... ]" }).max(500),
+    items: z.array(positionItemSchema, { error: typeError("Required", "應該是陣列 [ ... ]") }).max(500),
   })
   .strict();
 
@@ -83,7 +85,7 @@ export const tradeSchema = z
     account,
     market,
     symbol: text(20),
-    side: z.enum(["buy", "sell"], { errorMap: () => ({ message: '只能是 "buy" 或 "sell"' }) }),
+    side: z.enum(["buy", "sell"], { error: () => '只能是 "buy" 或 "sell"' }),
     qty: nonNeg,
     price: nonNeg,
     fee: nonNeg.optional(),
@@ -110,7 +112,7 @@ export const strategyItemSchema = z
     market: text(40),
     return_pct: num.nullable(),
     max_drawdown_pct: num.max(0, "最大回撤應該是 0 或負數,例如 -12.5").nullable(),
-    trades: z.number({ invalid_type_error: "應該是整數" }).int("應該是整數").nonnegative().nullable(),
+    trades: z.number({ error: typeError("Required", "應該是整數") }).int("應該是整數").nonnegative("Number must be greater than or equal to 0").nullable(),
     oos_return_pct: num.nullable(),
     oos_period: text(60).optional(),
     curve: z.array(num).max(400, "曲線最多 400 個點").optional(),
@@ -120,7 +122,7 @@ export const strategyItemSchema = z
 export const strategiesSchema = z
   .object({
     as_of: isoTime,
-    items: z.array(strategyItemSchema, { invalid_type_error: "應該是陣列 [ ... ]" }).max(100),
+    items: z.array(strategyItemSchema, { error: typeError("Required", "應該是陣列 [ ... ]") }).max(100),
   })
   .strict();
 
@@ -138,7 +140,7 @@ export const fxSchema = z
 
 export const reportSchema = z
   .object({
-    schema: z.literal("aiwr/v1", { errorMap: () => ({ message: '必須是 "aiwr/v1"' }) }),
+    schema: z.literal("aiwr/v1", { error: () => '必須是 "aiwr/v1"' }),
     bot: text(64),
     generated_at: isoTime,
     bot_status: botStatusSchema.optional(),
@@ -151,16 +153,21 @@ export const reportSchema = z
     fx_rates: z.array(fxSchema).max(20).optional(),
   })
   .strict()
-  .superRefine((r, ctx) => {
-    const has = ["bot_status", "ai_usage", "positions", "trades", "equity_snapshots", "strategies", "summary", "fx_rates"].some(
-      (k) => r[k as keyof typeof r] !== undefined,
-    );
-    if (!has) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "至少要有一個資料區塊(例如 bot_status)", path: [] });
-    const accounts = (r.positions ?? []).map((p) => p.account);
-    if (new Set(accounts).size !== accounts.length) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "positions 裡同一個 account 只能出現一次", path: ["positions"] });
-    }
-  });
+  // v3 的 superRefine 在只有「多餘欄位」或子欄位 check 失敗時仍會執行;v4 預設會略過,用 when 保留 v3 行為
+  .refine(
+    (r) =>
+      ["bot_status", "ai_usage", "positions", "trades", "equity_snapshots", "strategies", "summary", "fx_rates"].some(
+        (k) => r[k as keyof typeof r] !== undefined,
+      ),
+    { message: "至少要有一個資料區塊(例如 bot_status)", path: [], when: v3RefineWhen },
+  )
+  .refine(
+    (r) => {
+      const accounts = (r.positions ?? []).map((p) => p.account);
+      return new Set(accounts).size === accounts.length;
+    },
+    { message: "positions 裡同一個 account 只能出現一次", path: ["positions"], when: v3RefineWhen },
+  );
 
 export type Report = z.infer<typeof reportSchema>;
 
