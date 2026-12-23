@@ -112,3 +112,15 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/*
+ * 手機(< 640px):輸入框字級至少 16px,避免 iOS Safari 點進去時自動放大整頁。
+ * 這段不在 @layer 裡,會蓋過 text-sm / text-[0.8rem] 等工具類;電腦版維持原本字級。
+ */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
