@@ -32,7 +32,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={cycle}
-      className="rounded-md border border-border px-2 py-1 text-xs text-muted hover:text-fg"
+      className="min-h-9 rounded-md border border-border px-2.5 py-1 text-xs text-muted hover:text-fg"
       aria-label={`主題:${LABEL[theme]},點擊切換`}
     >
       {LABEL[theme]}
