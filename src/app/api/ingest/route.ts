@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { fetchLatestBotItems, insertIngest, isDbConfigured } from "@/lib/db";
 import { handleIngest } from "@/lib/ingest/handle";
+import { bearerToken, tokenEquals } from "@/lib/ingest/token";
 import { IMPORT_MAX_CHARS } from "@/lib/import/parse";
 import type { ImportItem } from "@/lib/import/schema";
 
@@ -34,18 +35,28 @@ function readIngestToken(): string | undefined {
   return process.env["INGEST_TOKEN"];
 }
 
+/** 先確認 token 再讀本文:沒帶對 token 的請求不會把本文讀進記憶體。handleIngest 仍會再判斷一次。 */
+function tokenMatches(authorization: string | null, configured: string | undefined): boolean {
+  const expected = configured?.trim() ?? "";
+  const provided = bearerToken(authorization);
+  return !!expected && !!provided && tokenEquals(provided, expected);
+}
+
 async function run(req: Request) {
   const contentLengthHeader = req.headers.get("content-length");
-  // Content-Length 已經超過上限就不要把本文讀進記憶體。
-  const body = req.method === "POST" && !headerSaysTooLarge(contentLengthHeader) ? await req.text() : "";
+  const authorization = req.headers.get("authorization");
+  const ingestToken = readIngestToken();
+  // 沒通過 token,或 Content-Length 已經超過上限,就不要把本文讀進記憶體。
+  const shouldRead = req.method === "POST" && tokenMatches(authorization, ingestToken) && !headerSaysTooLarge(contentLengthHeader);
+  const body = shouldRead ? await req.text() : "";
   const result = await handleIngest(
     {
       method: req.method,
-      authorization: req.headers.get("authorization"),
+      authorization,
       body,
       contentLengthHeader,
     },
-    { INGEST_TOKEN: readIngestToken() },
+    { INGEST_TOKEN: ingestToken },
     deps,
   );
   if (result.written > 0) revalidatePath("/", "layout");
