@@ -25,7 +25,29 @@ export type InstructionOptions = {
   blocks: BlockId[];
   /** 真實/模擬帳戶用哪個市場的範例 */
   market: "TW" | "CRYPTO";
+  /**
+   * 勾了交易紀錄或資產快照、卻沒勾任何持股時,交易/快照要寫哪個帳戶。
+   * 沒選(undefined)時,範例暫填 "paper",並在指令裡明寫要確認。勾了持股時不看這個值。
+   */
+  account?: "real" | "paper";
 };
+
+/** 這組區塊需不需要使用者另外選帳戶(有交易或快照、但沒有任何持股可以決定帳戶) */
+export function needsAccountChoice(blocks: readonly BlockId[]): boolean {
+  const has = (b: BlockId) => blocks.includes(b);
+  return (has("trades") || has("equity")) && !has("positions_real") && !has("positions_paper");
+}
+
+/** 沒選帳戶時,範例暫時用的值(指令裡會明寫要改) */
+const PLACEHOLDER_ACCOUNT = "paper";
+
+function accountWarning(blocks: readonly BlockId[]): string {
+  const where = [blocks.includes("trades") && "trades", blocks.includes("equity") && "equity_snapshots"].filter(Boolean).join("、");
+  return (
+    `⚠️ 請先確認帳戶:${where} 的 "account" 要寫 "real"(真實帳戶)或 "paper"(模擬帳戶)。` +
+    `下面範例暫時寫 "${PLACEHOLDER_ACCOUNT}" 只是佔位,不代表這個 bot 是模擬帳戶;請改成這個 bot 實際的帳戶,寫錯會被放到錯的頁面。`
+  );
+}
 
 export function validateBotName(name: string): string | null {
   const n = name.trim();
@@ -38,16 +60,16 @@ export function validateBotName(name: string): string | null {
 const T_RUN = "2026-11-20T14:30:00+08:00";
 const T_GEN = "2026-11-20T14:35:00+08:00";
 
-function exampleObject({ bot, blocks, market }: InstructionOptions): Record<string, unknown> {
+function exampleObject({ bot, blocks, market, account }: InstructionOptions): Record<string, unknown> {
   const tw = market === "TW";
   const t = tw ? "2026-11-20T13:30:00+08:00" : "2026-11-20T08:00:00+08:00";
   const holding = tw
     ? { market: "TW", symbol: "2330", name: "台積電", qty: 1000, avg_cost: 1020, last_price: 985, currency: "TWD", price_as_of: t }
     : { market: "CRYPTO", symbol: "BTC", qty: 0.12, avg_cost: 61000, last_price: 68250.5, currency: "USDT", price_as_of: t };
   const has = (b: BlockId) => blocks.includes(b);
-  // 範例用的帳戶:有勾哪個持股就用哪個;都沒勾就用模擬
+  // 範例用的帳戶:有勾哪個持股就用哪個;都沒勾就用使用者選的,沒選就用佔位值(指令裡會提醒要確認)
   const accounts = [has("positions_real") && "real", has("positions_paper") && "paper"].filter(Boolean) as string[];
-  if (accounts.length === 0) accounts.push("paper");
+  if (accounts.length === 0) accounts.push(account ?? PLACEHOLDER_ACCOUNT);
   const o: Record<string, unknown> = { schema: "aiwr/v1", bot: bot.trim(), generated_at: T_GEN };
 
   if (has("bot_status")) o.bot_status = { status: "ok", last_run_at: T_RUN, note: "這次執行的重點(可省略)", as_of: T_RUN };
@@ -104,7 +126,14 @@ export function buildInstruction(opts: InstructionOptions): string {
   const bot = opts.bot.trim();
   const blocks = BLOCKS.map((b) => b.id).filter((id) => opts.blocks.includes(id));
   const json = JSON.stringify(exampleObject({ ...opts, blocks }), null, 2);
+  const choose = needsAccountChoice(blocks);
+  const unsure = choose && !opts.account;
+  const accountRule =
+    choose && opts.account
+      ? [`- 帳戶:trades / equity_snapshots 的 "account" 固定寫 "${opts.account}"(${opts.account === "real" ? "真實帳戶" : "模擬帳戶"})。`]
+      : [];
   return [
+    ...(unsure ? [accountWarning(blocks), ""] : []),
     "【AI 作戰室資料輸出規則】",
     "每次回報的最後,請額外輸出一段機器可讀的 JSON,規則如下:",
     "",
@@ -119,6 +148,8 @@ export function buildInstruction(opts: InstructionOptions): string {
     "",
     "這個 bot 要輸出的區塊:",
     ...blocks.map((b) => BLOCK_RULES[b]),
+    ...accountRule,
+    ...(unsure ? [`- ${accountWarning(blocks)}`] : []),
     "",
     "格式範例:",
     BEGIN,

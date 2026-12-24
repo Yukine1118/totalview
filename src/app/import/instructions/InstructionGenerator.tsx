@@ -1,18 +1,24 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BLOCKS, buildInstruction, validateBotName, type BlockId } from "@/lib/import/instructions";
+import { BLOCKS, buildInstruction, needsAccountChoice, validateBotName, type BlockId } from "@/lib/import/instructions";
 
 export function InstructionGenerator() {
   const [bot, setBot] = useState("");
   const [blocks, setBlocks] = useState<BlockId[]>(["bot_status", "summary"]);
   const [market, setMarket] = useState<"TW" | "CRYPTO">("TW");
+  /** 沒勾持股時,交易 / 快照屬於哪個帳戶;預設不選,不默默當成模擬 */
+  const [account, setAccount] = useState<"real" | "paper" | null>(null);
   const [copied, setCopied] = useState(false);
 
   const nameError = validateBotName(bot);
+  const chooseAccount = needsAccountChoice(blocks);
   const text = useMemo(
-    () => (nameError || blocks.length === 0 ? "" : buildInstruction({ bot, blocks, market })),
-    [bot, blocks, market, nameError],
+    () =>
+      nameError || blocks.length === 0
+        ? ""
+        : buildInstruction({ bot, blocks, market, account: chooseAccount ? (account ?? undefined) : undefined }),
+    [bot, blocks, market, account, chooseAccount, nameError],
   );
 
   function toggle(id: BlockId) {
@@ -71,9 +77,36 @@ export function InstructionGenerator() {
         ))}
       </fieldset>
 
+      {chooseAccount && (
+        <fieldset className="flex flex-col gap-1.5 text-sm" data-testid="account-choice">
+          <legend className="mb-1.5 text-sm font-bold">4. 交易紀錄 / 資產快照是哪個帳戶?</legend>
+          <div className="flex flex-wrap items-center gap-3">
+            {(["real", "paper"] as const).map((a) => (
+              <label key={a} className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="account"
+                  checked={account === a}
+                  onChange={() => {
+                    setAccount(a);
+                    setCopied(false);
+                  }}
+                />
+                {a === "real" ? "真實帳戶(real)" : "模擬帳戶(paper)"}
+              </label>
+            ))}
+          </div>
+          {account == null && (
+            <p className="rounded-md border border-warn/60 bg-warn/10 px-3 py-2 text-warn" role="alert">
+              還沒選帳戶:沒有勾持股,網站無法判斷這個 bot 是真實還是模擬。產生的指令會提醒要確認 account,範例裡的 paper 只是佔位。
+            </p>
+          )}
+        </fieldset>
+      )}
+
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-bold">4. 複製後貼到 Grok bot 指令的最後面</span>
+          <span className="text-sm font-bold">{chooseAccount ? 5 : 4}. 複製後貼到 Grok bot 指令的最後面</span>
           <button
             type="button"
             onClick={copy}
