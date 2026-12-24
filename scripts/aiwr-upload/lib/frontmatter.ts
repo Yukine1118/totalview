@@ -71,53 +71,93 @@ function isSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
+export type CloseTable = {
+  /** 代號和收盤都有值的列。 */
+  rows: { symbol: string; close: string }[];
+  /** 有代號、但收盤是空白(或只有 -- 這類無成交記號)的列。 */
+  blank: string[];
+};
+
+/** 空白,或只有 - / -- / — 這類「無成交」記號。 */
+function isBlankClose(close: string): boolean {
+  return close === "" || /^[-－—–]+$/.test(close);
+}
+
 /**
- * 從某個標題後面的第一個 markdown 表格讀收盤價。
- * 標題、代號欄、收盤欄都由設定指定。表格裡多出來的欄(漲跌)不送。
+ * 從某個標題底下的 markdown 表格讀收盤價。
+ * 標題(完全相同或包含)、代號欄、收盤欄都由呼叫端指定。表格裡多出來的欄(漲跌)不送。
+ * 只有在對到的標題底下真的有「含代號欄和收盤欄」的表格才算找到;
+ * 對到的標題底下沒有這種表格,就繼續往後找下一個對得到的標題。
+ * 都找不到回 null,讓呼叫端分得出「沒有這段」和「這段沒有資料」(改試下一個標題或報錯)。
+ * 對到標題、底下也有表格,但表格都缺代號欄或收盤欄 → 丟錯並列出表頭,方便改設定。
  */
+export function findCloseTable(md: string, heading: string, symbolHeader: string, closeHeader: string): CloseTable | null {
+  const lines = md.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").split("\n");
+  const wanted = heading.trim();
+  // 空白標題「包含」在任何標題裡,不能拿來找。
+  if (!wanted) return null;
+  let inSection = false;
+  let level = 0;
+  /** 目前這個表格的表頭;null 表示不在表格裡。 */
+  let headers: string[] | null = null;
+  let symbolIndex = -1;
+  let closeIndex = -1;
+  let wrongHeaders: string[] | null = null;
+  const rows: { symbol: string; close: string }[] = [];
+  const blank: string[] = [];
+  const usable = () => headers !== null && symbolIndex >= 0 && closeIndex >= 0;
+  for (const line of lines) {
+    const headingMatch = /^(#{1,6})\s+(.*?)\s*$/.exec(line);
+    if (headingMatch) {
+      if (usable()) return { rows, blank };
+      headers = null;
+      // 段落裡的小標題:段落還沒結束,繼續在這段找表格。
+      if (inSection && headingMatch[1].length > level) continue;
+      // 段落結束(或還沒進段落):看這個標題是不是要找的。
+      const text = headingMatch[2].trim();
+      inSection = text === wanted || text.includes(wanted);
+      level = headingMatch[1].length;
+      continue;
+    }
+    if (!inSection) continue;
+    if (!line.trim().startsWith("|")) {
+      // 不是表格的一行:表格到這裡結束。有能用的表格就回傳,否則在這段繼續找下一個表格。
+      if (usable()) return { rows, blank };
+      headers = null;
+      continue;
+    }
+    if (!headers) {
+      if (isSeparator(line)) continue;
+      headers = splitRow(line);
+      symbolIndex = headers.findIndex((h) => h === symbolHeader);
+      closeIndex = headers.findIndex((h) => h === closeHeader);
+      if (!usable()) wrongHeaders ??= headers;
+      continue;
+    }
+    if (isSeparator(line) || !usable()) continue;
+    const cells = splitRow(line);
+    const symbol = cells[symbolIndex]?.trim() ?? "";
+    const close = cells[closeIndex]?.trim() ?? "";
+    if (!symbol) continue;
+    if (isBlankClose(close)) {
+      blank.push(symbol);
+      continue;
+    }
+    rows.push({ symbol, close });
+  }
+  if (usable()) return { rows, blank };
+  if (wrongHeaders) {
+    throw new UploadError(`收盤價表格找不到欄位「${symbolHeader}」或「${closeHeader}」。表頭是:${wrongHeaders.join("、")}`);
+  }
+  return null;
+}
+
+/** 只要有值的列;找不到標題回空陣列。 */
 export function closePricesFromMarkdown(
   md: string,
   heading: string,
   symbolHeader: string,
   closeHeader: string,
 ): { symbol: string; close: string }[] {
-  const lines = md.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").split("\n");
-  const wanted = heading.trim();
-  let inSection = false;
-  let level = 0;
-  let headers: string[] | null = null;
-  const out: { symbol: string; close: string }[] = [];
-  for (const line of lines) {
-    const headingMatch = /^(#{1,6})\s+(.*?)\s*$/.exec(line);
-    if (headingMatch) {
-      if (!inSection) {
-        const text = headingMatch[2].trim();
-        if (text === wanted || text.includes(wanted)) {
-          inSection = true;
-          level = headingMatch[1].length;
-        }
-      } else if (headingMatch[1].length <= level) {
-        break;
-      }
-      continue;
-    }
-    if (!inSection || !line.trim().startsWith("|")) continue;
-    if (!headers) {
-      if (isSeparator(line)) continue;
-      headers = splitRow(line);
-      continue;
-    }
-    if (isSeparator(line)) continue;
-    const cells = splitRow(line);
-    const symbolIndex = headers.findIndex((h) => h === symbolHeader);
-    const closeIndex = headers.findIndex((h) => h === closeHeader);
-    if (symbolIndex < 0 || closeIndex < 0) {
-      throw new UploadError(`收盤價表格找不到欄位「${symbolHeader}」或「${closeHeader}」。表頭是:${headers.join("、")}`);
-    }
-    const symbol = cells[symbolIndex]?.trim() ?? "";
-    const close = cells[closeIndex]?.trim() ?? "";
-    if (!symbol || !close) continue;
-    out.push({ symbol, close });
-  }
-  return out;
+  return findCloseTable(md, heading, symbolHeader, closeHeader)?.rows ?? [];
 }

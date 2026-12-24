@@ -6,6 +6,7 @@ import { parseImport } from "@/lib/import/parse";
 import type { Report } from "@/lib/import/schema";
 import { parseConfig } from "../../scripts/aiwr-upload/lib/config";
 import { parseCsv } from "../../scripts/aiwr-upload/lib/csv";
+import { findCloseTable } from "../../scripts/aiwr-upload/lib/frontmatter";
 import { buildReports, mapReportMarkdown, resolveInside } from "../../scripts/aiwr-upload/lib/map";
 import { runUpload } from "../../scripts/aiwr-upload/lib/run";
 import { parseTime } from "../../scripts/aiwr-upload/lib/time";
@@ -573,5 +574,229 @@ describe("runUpload", () => {
     expect(failed).toBe(1);
     expect(leaked).not.toContain("SECRET_HOLDINGS");
     expect(existsSync(path.join(badDir, "wm.json"))).toBe(false);
+  });
+});
+
+describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    dirs.length = 0;
+  });
+
+  const NEW_HEADING = "持股六檔（證交所 MI_INDEX）";
+  const OLD_HEADING = "持股六檔收盤（證交所）";
+  const holdings = "code,name,shares,avg_cost,as_of\n9001,虛構甲,100,10,2026-12-01\n9002,虛構乙,200,20,2026-12-01\n9003,虛構丙,0,30,2026-12-01\n";
+
+  function table(heading: string, rows: string[]): string {
+    return [`## ${heading}`, "", "| 代號 | 名稱 | 收盤 | 漲跌 |", "| --- | --- | --- | --- |", ...rows, ""].join("\n");
+  }
+
+  function report(...sections: string[]): string {
+    return ["---", "producer: 虛構", "generated_at: 2026-12-02T21:00:00+08:00", "data_as_of: 2026-12-02", "status: ok", "---", "", ...sections].join("\n");
+  }
+
+  function realDir(md: string): string {
+    const dir = mkdtempSync(path.join(tmpdir(), "aiwr-real-"));
+    dirs.push(dir);
+    writeFileSync(path.join(dir, "holdings.csv"), holdings);
+    writeFileSync(path.join(dir, "report.md"), md);
+    return dir;
+  }
+
+  function build(dir: string, priceTable?: Record<string, string>) {
+    const config = parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [
+        {
+          type: "tw_real",
+          bot: "真實持股",
+          root: dir,
+          holdings: "holdings.csv",
+          prices_report: "report.md",
+          ...(priceTable ? { price_table: priceTable } : {}),
+        },
+      ],
+    });
+    return buildReports(config, dir, io, emptyWatermark());
+  }
+
+  function lastPrices(dir: string, priceTable?: Record<string, string>): Record<string, number | null> {
+    const items = byBot(build(dir, priceTable).reports, "真實持股").positions?.[0].items ?? [];
+    return Object.fromEntries(items.map((item) => [item.symbol, item.last_price]));
+  }
+
+  function errorOf(fn: () => unknown): string {
+    try {
+      fn();
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+    return "";
+  }
+
+  const good = ["| 9001 | 虛構甲 | 11.5 | 0.5 |", "| 9002 | 虛構乙 | 21 | 1 |"];
+
+  it("沒寫 heading 時對得到新標題(含後綴)", () => {
+    const dir = realDir(report(table(`${NEW_HEADING} 2026-12-02`, good)));
+    expect(lastPrices(dir)).toEqual({ "9001": 11.5, "9002": 21 });
+    const built = build(dir);
+    expect(parseImport(JSON.stringify(built.reports)).ok).toBe(true);
+    expect(byBot(built.reports, "真實持股").positions?.[0].items[0].price_as_of).toBe("2026-12-02T13:30:00+08:00");
+  });
+
+  it("沒寫 heading 時對得到舊標題", () => {
+    expect(lastPrices(realDir(report(table(OLD_HEADING, good))))).toEqual({ "9001": 11.5, "9002": 21 });
+  });
+
+  it("只寫代號欄 / 收盤欄、沒寫 heading,仍用預設標題", () => {
+    expect(lastPrices(realDir(report(table(NEW_HEADING, good))), { symbol: "代號", close: "收盤" })).toEqual({ "9001": 11.5, "9002": 21 });
+  });
+
+  it("設定檔指定 heading 時只找那一個,不去找預設標題", () => {
+    const md = report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 1 | 0 |", "| 9002 | 虛構乙 | 2 | 0 |"]), table("自訂收盤表", good));
+    expect(lastPrices(realDir(md), { heading: "自訂收盤表" })).toEqual({ "9001": 11.5, "9002": 21 });
+    // 指定了舊標題、報告只有新標題 → 不會改用新標題,直接失敗
+    const message = errorOf(() => build(realDir(report(table(NEW_HEADING, good))), { heading: OLD_HEADING }));
+    expect(message).toContain(`找不到標題「${OLD_HEADING}」底下的收盤價表格。整次上傳沒有送出`);
+  });
+
+  it("找不到收盤價表格就失敗", () => {
+    const message = errorOf(() => build(realDir(report("## 其他段落", "", "沒有表格"))));
+    expect(message).toContain(`找不到標題「${NEW_HEADING}」或「${OLD_HEADING}」`);
+  });
+
+  it("對到的標題底下沒有表格時,繼續往後找同一個標題和下一個預設標題(審查 R2)", () => {
+    // 前面的摘要小標也含新標題文字,但底下沒有表格;真正的表格在後面
+    const later = report(`## ${NEW_HEADING} 摘要`, "", "虛構摘要文字,沒有表格", "", table(NEW_HEADING, good));
+    expect(lastPrices(realDir(later))).toEqual({ "9001": 11.5, "9002": 21 });
+    // 新標題底下沒有表格、舊標題底下才有 → 改用舊標題
+    const fallback = report(`## ${NEW_HEADING}`, "", "今日休市,沒有表格", "", table(OLD_HEADING, good));
+    expect(lastPrices(realDir(fallback))).toEqual({ "9001": 11.5, "9002": 21 });
+    // 只有標題、底下沒有表格 → 失敗
+    const message = errorOf(() => build(realDir(report(`## ${NEW_HEADING}`, "", "沒有表格"))));
+    expect(message).toContain("底下的收盤價表格。整次上傳沒有送出");
+  });
+
+  it("標題底下的表格缺代號欄或收盤欄時失敗並列出表頭(審查 R2)", () => {
+    const md = report([`## ${NEW_HEADING}`, "", "| 代號 | 價格 |", "| --- | --- |", "| 9001 | 11.5 |", ""].join("\n"));
+    expect(errorOf(() => build(realDir(md)))).toContain("收盤價表格找不到欄位「代號」或「收盤」。表頭是:代號、價格");
+  });
+
+  it("price_table.heading 是空白時設定檔驗證失敗,不會對到第一個標題(審查 R2)", () => {
+    const dir = realDir(report("## 無關段落", "", "| 代號 | 收盤 |", "| --- | --- |", "| 9001 | 1 |", "| 9002 | 2 |"));
+    expect(errorOf(() => build(dir, { heading: "   " }))).toMatch(/heading/);
+    expect(findCloseTable("## 無關段落\n\n| 代號 | 收盤 |\n| --- | --- |\n| 9001 | 1 |\n", "   ", "代號", "收盤")).toBeNull();
+  });
+
+  it("收盤不是有效數字(N/A、暫停交易、0)時失敗,訊息不帶代號(審查 R1)", () => {
+    const message = errorOf(() =>
+      build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | N/A | |", "| 9002 | 虛構乙 | 暫停交易 | |"])))),
+    );
+    expect(message).toContain("有 2 檔持股沒有現價(2 檔收盤不是有效數字)。整次上傳沒有送出");
+    expect(message).not.toContain("9001");
+    expect(message).not.toContain("9002");
+    expect(errorOf(() => build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 0 | |", "| 9002 | 虛構乙 | 21 | 1 |"])))))).toContain(
+      "1 檔收盤不是有效數字",
+    );
+  });
+
+  it("沒持有的代號(數量 0 或不在持股檔)收盤是 N/A 不影響上傳(審查 R1)", () => {
+    const md = report(table(NEW_HEADING, [...good, "| 9003 | 虛構丙 | N/A | |", "| 9998 | 別檔 | 無 | |"]));
+    expect(lastPrices(realDir(md))).toEqual({ "9001": 11.5, "9002": 21 });
+  });
+
+  it("報告收盤是 N/A 但價格檔有值時用價格檔的值(審查 R1)", () => {
+    const dir = realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 11.5 | 0.5 |", "| 9002 | 虛構乙 | N/A | |"])));
+    writeFileSync(path.join(dir, "prices.csv"), "symbol,close,date\n9002,22,2026-12-02\n");
+    const config = parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [{ type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv", prices: "prices.csv", prices_report: "report.md" }],
+    });
+    const items = byBot(buildReports(config, dir, io, emptyWatermark()).reports, "真實持股").positions?.[0].items ?? [];
+    expect(Object.fromEntries(items.map((item) => [item.symbol, item.last_price]))).toEqual({ "9001": 11.5, "9002": 22 });
+  });
+
+  it("有一檔對不到收盤價就失敗,訊息只寫檔數不列代號", () => {
+    const message = errorOf(() => build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 11.5 | 0.5 |", "| 9999 | 別檔 | 5 | 0 |"])))));
+    expect(message).toContain("有 1 檔持股沒有現價(1 檔對不到收盤價)");
+    expect(message).not.toContain("9002");
+    expect(message).not.toContain("虛構乙");
+  });
+
+  it("收盤是空白或 -- 就失敗", () => {
+    expect(errorOf(() => build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 11.5 | 0.5 |", "| 9002 | 虛構乙 |  | |"])))))).toContain(
+      "有 1 檔持股沒有現價(1 檔收盤是空白)",
+    );
+    expect(errorOf(() => build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | -- | |", "| 9002 | 虛構乙 |  | |"])))))).toContain(
+      "有 2 檔持股沒有現價(2 檔收盤是空白)",
+    );
+    expect(errorOf(() => build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 |  | |"])))))).toContain("1 檔收盤是空白、1 檔對不到收盤價");
+  });
+
+  it("全部正常時成功;數量 0 的持股不要求現價", () => {
+    const built = build(realDir(report(table(NEW_HEADING, good))));
+    const items = byBot(built.reports, "真實持股").positions?.[0].items ?? [];
+    expect(items.map((item) => item.symbol)).toEqual(["9001", "9002"]);
+    expect(items.every((item) => item.last_price !== null)).toBe(true);
+  });
+
+  it("報告收盤空白但價格檔有值時,以有值的為準,不算失敗", () => {
+    const dir = realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 11.5 | 0.5 |", "| 9002 | 虛構乙 |  | |"])));
+    writeFileSync(path.join(dir, "prices.csv"), "symbol,close,date\n9002,22,2026-12-02\n");
+    const config = parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [{ type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv", prices: "prices.csv", prices_report: "report.md" }],
+    });
+    const items = byBot(buildReports(config, dir, io, emptyWatermark()).reports, "真實持股").positions?.[0].items ?? [];
+    expect(Object.fromEntries(items.map((item) => [item.symbol, item.last_price]))).toEqual({ "9001": 11.5, "9002": 22 });
+  });
+
+  it("完全沒有價格來源時維持原本行為:現價 null,只警告", () => {
+    const dir = realDir(report());
+    const config = parseConfig({
+      endpoint: "https://example.com/api/ingest",
+      sources: [{ type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv" }],
+    });
+    const built = buildReports(config, dir, io, emptyWatermark());
+    expect(byBot(built.reports, "真實持股").positions?.[0].items.every((item) => item.last_price === null)).toBe(true);
+    expect(built.warnings.some((w) => w.includes("沒有價格來源"))).toBe(true);
+  });
+
+  it("runUpload:真實持股缺現價時結束碼 1,整批(含模擬、報告、用量)都不送,水位不更新", async () => {
+    const dir = realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 11.5 | 0.5 |"]), "## 摘要", "", "虛構摘要"));
+    writeFileSync(
+      path.join(dir, "usage.json"),
+      JSON.stringify({ ai_usage: [{ service: "Antigravity", used_pct: 20, source: "auto", note: "DEMO", as_of: "2026-12-02T18:00:00+08:00" }] }),
+    );
+    const config = demoConfig("https://example.com/api/ingest");
+    const sources = [
+      ...config.sources.filter((s) => s.type !== "tw_real" && s.type !== "report"),
+      { type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv", prices_report: "report.md" },
+      { type: "report", bot: "真實持股", file: path.join(dir, "report.md"), summary: { section: "摘要", max_chars: 80 } },
+      { type: "ai_usage", bot: "用量收集", file: "usage.json" },
+    ];
+    const configPath = path.join(dir, "upload.json");
+    writeFileSync(configPath, JSON.stringify({ ...config, sources, watermark: "wm.json" }));
+    const fetchImpl = vi.fn();
+    let err = "";
+    let out = "";
+    const code = await runUpload({
+      configPath,
+      dryRun: false,
+      token: "test-upload-token",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      stdout: (s) => (out += s),
+      stderr: (s) => (err += s),
+    });
+    expect(code).toBe(1);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(existsSync(path.join(dir, "wm.json"))).toBe(false);
+    expect(err).toContain("有 1 檔持股沒有現價");
+    expect(err).not.toContain("9002");
+    expect(out).toBe("");
+
+    // dry-run 也一樣失敗,網站維護先跑 dry-run 時就看得到
+    expect(await runUpload({ configPath, dryRun: true, stdout: () => {}, stderr: () => {} })).toBe(1);
   });
 });

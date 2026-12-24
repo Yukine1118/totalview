@@ -124,11 +124,14 @@ npm run upload:aiwr -- --config ./aiwr.upload.json
       "root": "/你的/真實持股資料夾",
       "holdings": "holdings.csv",
       "prices_report": "report.md",
-      "price_table": { "heading": "持股六檔收盤（證交所）", "symbol": "代號", "close": "收盤" }
+      "price_table": { "symbol": "代號", "close": "收盤" }
     }
   ]
 }
 ```
+
+`price_table.heading` 不寫時,新標題「持股六檔（證交所 MI_INDEX）」和舊標題「持股六檔收盤（證交所）」都對得到;寫了就只找那一個。
+有價格來源卻有持股沒有現價(找不到標題或表格、收盤空白或不是有效數字、對不到)時,整次上傳失敗、什麼都不送(詳見上傳腳本的 README)。
 
 欄位對照與「哪些欄不送」見 `scripts/aiwr-upload/README.md`。交易檔、權益檔若含 `strategy` 欄,多個策略共用一份。
 

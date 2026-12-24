@@ -3,10 +3,19 @@ import path from "node:path";
 import { reportSchema, type Report } from "@/lib/import/schema";
 import { dropIssuesAfterTypeError, zodV3Messages } from "@/lib/zodV3Messages";
 import { cell, maxDrawdownPct, parseNumber, returnPct } from "./columns";
-import type { AiUsageSource, CryptoSource, ReportSource, SummarySpec, TwPaperSource, TwRealSource, UploadConfig } from "./config";
+import {
+  DEFAULT_PRICE_HEADINGS,
+  type AiUsageSource,
+  type CryptoSource,
+  type ReportSource,
+  type SummarySpec,
+  type TwPaperSource,
+  type TwRealSource,
+  type UploadConfig,
+} from "./config";
 import { usageItemsFromFile } from "./usageFile";
 import { parseCsv } from "./csv";
-import { closePricesFromMarkdown, extractSection, parseFrontmatter, yamlScalar } from "./frontmatter";
+import { extractSection, findCloseTable, parseFrontmatter, yamlScalar, type CloseTable } from "./frontmatter";
 import { maxIso, parseTime } from "./time";
 import { UploadError, type ClockZone, type ColumnMap, type DateOnlyRule, type Io, type Watermark } from "./types";
 
@@ -747,12 +756,24 @@ function averageCost(
   return cost;
 }
 
+/** 報告表格的收盤 → 正數;不是數字或 <= 0 回 null(不丟錯,錯誤訊息才不會帶出代號)。 */
+function closeNumber(raw: string): number | null {
+  try {
+    const n = parseNumber(raw, "收盤");
+    return n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 function mapTwReal(source: TwRealSource, configDir: string, io: Io): Draft[] {
   const root = path.resolve(configDir, source.root);
   const warnings: string[] = [];
   const rows = parseCsv(mustRead(io, resolveInside(root, source.holdings), "持股"));
   if (rows.length === 0) throw new UploadError(`${source.bot} 持股檔沒有資料列`);
   const prices = new Map<string, { close: number; asOf: string | null }>();
+  /** 報告表格裡有代號、但收盤空白或不是有效數字的代號(只用來分辨失敗原因)。 */
+  const badClose = new Map<string, "blank" | "invalid">();
   if (source.prices) {
     for (const row of parseCsv(mustRead(io, resolveInside(root, source.prices), "收盤價"))) {
     const symbol = cell(row, ["symbol", "code", "ticker", "代號"], source.columns?.symbol);
@@ -773,18 +794,37 @@ function mapTwReal(source: TwRealSource, configDir: string, io: Io): Draft[] {
     const dataAsOf = yamlScalar(data, "data_as_of");
     const priceTime = dataAsOf ? parseTime(dataAsOf, "tw_close", "Asia/Taipei") : null;
     if (!priceTime) warnings.push(`${source.bot} 的收盤價報告沒有 data_as_of,price_as_of 送 null`);
-    const heading = source.price_table?.heading ?? "持股六檔收盤（證交所）";
+    // 設定檔有寫標題就只找那一個;沒寫才依序試預設的新、舊標題。
+    const headings: readonly string[] = source.price_table?.heading ? [source.price_table.heading] : DEFAULT_PRICE_HEADINGS;
     const symbolHeader = source.price_table?.symbol ?? "代號";
     const closeHeader = source.price_table?.close ?? "收盤";
-    const table = closePricesFromMarkdown(md, heading, symbolHeader, closeHeader);
-    if (table.length === 0) warnings.push(`${source.bot} 在「${heading}」底下沒有讀到收盤價`);
-    for (const row of table) {
-      prices.set(row.symbol, { close: parseNumber(row.close, `${row.symbol} 收盤`), asOf: priceTime });
+    let table: CloseTable | null = null;
+    for (const heading of headings) {
+      table = findCloseTable(md, heading, symbolHeader, closeHeader);
+      if (table) break;
+    }
+    if (!table) {
+      throw new UploadError(
+        `${source.bot} 的收盤價報告找不到標題「${headings.join("」或「")}」底下的收盤價表格。整次上傳沒有送出;請確認報告標題或設定檔 price_table.heading`,
+      );
+    }
+    for (const symbol of table.blank) badClose.set(symbol, "blank");
+    for (const row of table.rows) {
+      // N/A、暫停交易這類文字或 <= 0 的收盤不在這裡丟錯(錯誤訊息會帶出代號,也會擋掉價格檔補值);
+      // 先記下來,最後只有真的持有、又沒有其他價格的才算失敗。
+      const close = closeNumber(row.close);
+      if (close === null) {
+        badClose.set(row.symbol, "invalid");
+        continue;
+      }
+      prices.set(row.symbol, { close, asOf: priceTime });
     }
   }
-  if (!source.prices && !source.prices_report) warnings.push(`${source.bot} 沒有價格來源,現價全部送 null`);
+  const hasPriceSource = Boolean(source.prices || source.prices_report);
+  if (!hasPriceSource) warnings.push(`${source.bot} 沒有價格來源,現價全部送 null`);
 
   const posItems: PosItem[] = [];
+  const missing: ("blank" | "invalid" | "unmatched")[] = [];
   const costTimes: string[] = [];
   let mixed = false;
   for (const row of rows) {
@@ -808,7 +848,7 @@ function mapTwReal(source: TwRealSource, configDir: string, io: Io): Draft[] {
       continue;
     }
     const quote = prices.get(symbol);
-    if ((source.prices || source.prices_report) && !quote) warnings.push(`${symbol} 沒有對到收盤價,現價送 null`);
+    if (hasPriceSource && !quote) missing.push(badClose.get(symbol) ?? "unmatched");
     const name = cell(row, ["name", "名稱"], source.columns?.name);
     posItems.push({
       market: "TW",
@@ -820,6 +860,16 @@ function mapTwReal(source: TwRealSource, configDir: string, io: Io): Draft[] {
       currency: source.currency,
       price_as_of: quote?.asOf ?? null,
     });
+  }
+  if (missing.length > 0) {
+    // 有價格來源卻有持股沒有現價:整次上傳失敗(這時還沒送出任何東西),不要用 null 蓋掉網站上一版的現價。
+    // 訊息只寫檔數和原因,不列代號,避免例行通知把持股內容帶出去。
+    const labels = { blank: "收盤是空白", invalid: "收盤不是有效數字", unmatched: "對不到收盤價" } as const;
+    const reasons = (Object.keys(labels) as (keyof typeof labels)[]).flatMap((reason) => {
+      const n = missing.filter((r) => r === reason).length;
+      return n ? [`${n} 檔${labels[reason]}`] : [];
+    });
+    throw new UploadError(`${source.bot} 有 ${missing.length} 檔持股沒有現價(${reasons.join("、")})。整次上傳沒有送出;請確認收盤價來源`);
   }
   if (mixed) warnings.push(`${source.bot} 各筆成本日期不同,持股 as_of 用最晚的一筆;價格時間仍用價格檔`);
   posItems.sort((a, b) => a.symbol.localeCompare(b.symbol));

@@ -2,6 +2,12 @@ import { z } from "zod";
 import { dropIssuesAfterTypeError, zodV3Messages } from "@/lib/zodV3Messages";
 import { UploadError } from "./types";
 
+/**
+ * 真實持股收盤價表格的預設標題(沒寫 price_table.heading 時依序找,先找到的為準)。
+ * 股市日報 2026-11-30 起改用新標題;舊標題留著,讀舊報告也對得到。
+ */
+export const DEFAULT_PRICE_HEADINGS = ["持股六檔（證交所 MI_INDEX）", "持股六檔收盤（證交所）"] as const;
+
 const columnsSchema = z
   .object({
     symbol: z.string().min(1).optional(),
@@ -115,7 +121,8 @@ const twRealSchema = z
     prices_report: z.string().min(1).optional(),
     price_table: z
       .object({
-        heading: z.string().min(1).default("持股六檔收盤（證交所）"),
+        /** 不寫就依序找 DEFAULT_PRICE_HEADINGS;寫了就只找這一個。 */
+        heading: z.string().trim().min(1).optional(),
         symbol: z.string().min(1).default("代號"),
         close: z.string().min(1).default("收盤"),
       })
