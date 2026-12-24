@@ -141,6 +141,11 @@ describe("strategyTotals / twdTotal(虛構資料)", () => {
     expect(twdTotal("paper", strategyTotals([], [series("甲", "USDT", 10, 0)]), fx)).toEqual({ kind: "sum", value: 300 });
   });
 
+  it("模擬頁:同一個策略有兩個幣別時也當成兩個資金池,不合計(審查 R5)", () => {
+    const oneBotTwoCurrencies = strategyTotals([], [series("甲", "TWD", 1000, 0), series("甲", "USDT", 10, 0)]);
+    expect(twdTotal("paper", oneBotTwoCurrencies, fx)).toEqual({ kind: "independent" });
+  });
+
   it("positionKey 分得出不同策略的同一檔", () => {
     expect(positionKey(p("甲", "A"))).not.toBe(positionKey(p("乙", "A")));
     expect(positionKey({ bot: "a|b", symbol: "c" })).not.toBe(positionKey({ bot: "a", symbol: "b|c" }));

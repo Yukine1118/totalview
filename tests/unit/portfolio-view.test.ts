@@ -24,15 +24,41 @@ function portfolio(p: Partial<Portfolio> & Pick<Portfolio, "account">, isDemo = 
   return { positions: s([]), equity: s([]), summaries: s([]), fx: s([]), ...p };
 }
 
+const NO_SNAPSHOT = "真實帳戶沒有資產快照";
+
 const render = (p: Portfolio) => renderToStaticMarkup(createElement(PortfolioView, { portfolio: p, now: NOW }));
 
-/** 取出某個屬性值開頭的元素到下一個同類元素之前的 HTML(夠用來檢查每列的內容) */
+/**
+ * 取出帶有 attr="value" 的那個元素(從開始標籤到對應的結束標籤,含巢狀的同名標籤)。
+ * 只包含元素自己的內容,不會帶到後面的兄弟元素或文件結尾。
+ */
 function block(html: string, attr: string, value: string): string {
-  const start = html.indexOf(`${attr}="${value}"`);
-  expect(start, `${attr}=${value}`).toBeGreaterThanOrEqual(0);
-  const next = html.indexOf(`${attr}="`, start + 1);
-  return html.slice(start, next === -1 ? undefined : next);
+  const at = html.indexOf(`${attr}="${value}"`);
+  expect(at, `${attr}=${value}`).toBeGreaterThanOrEqual(0);
+  const start = html.lastIndexOf("<", at);
+  const tag = /^<([a-zA-Z0-9]+)/.exec(html.slice(start))?.[1];
+  expect(tag, `${attr}=${value} 的標籤`).toBeTruthy();
+  const re = new RegExp(`<(/?)${tag}(?=[\\s>/])[^>]*>`, "g");
+  re.lastIndex = start;
+  let depth = 0;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    if (m[0].endsWith("/>")) {
+      if (depth === 0) return m[0];
+      continue;
+    }
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(start, m.index + m[0].length);
+  }
+  throw new Error(`${attr}=${value} 沒有結束標籤`);
 }
+
+describe("block() 測試工具", () => {
+  it("只取元素自己,不包含後面的兄弟元素;同名巢狀標籤也算得對", () => {
+    const html = '<ul><li data-x="a">甲<ul><li>內</li></ul>尾</li><li data-x="b">乙</li></ul><p>後面</p>';
+    expect(block(html, "data-x", "a")).toBe('<li data-x="a">甲<ul><li>內</li></ul>尾</li>');
+    expect(block(html, "data-x", "b")).toBe('<li data-x="b">乙</li>');
+  });
+});
 
 describe("PortfolioView 總資產(第 2 項)", () => {
   const paper = portfolio({
@@ -102,6 +128,21 @@ describe("PortfolioView 真實頁空白說明(第 4 項)", () => {
     expect(html).not.toContain("尚未接入");
     expect(html).not.toContain("真實帳戶沒有資產快照");
     expect(html).toContain("無資料");
+  });
+
+  it("持股和快照一個是 DEMO、一個不是:各區只看自己的資料(審查 R4)", () => {
+    // 持股是真實資料(空)、快照是 DEMO(空) → 持股區寫尚未接入,曲線區維持無資料
+    const realPositions = render(portfolio({ account: "real", equity: { isDemo: true, data: [] } }));
+    expect(block(realPositions, "data-not-connected", "TW")).toContain("尚未接入");
+    expect(block(realPositions, "data-testid", "equity-empty")).toContain("無資料");
+    expect(block(realPositions, "data-testid", "equity-empty")).not.toContain(NO_SNAPSHOT);
+    // 持股是 DEMO(空)、快照是真實資料(空) → 不寫尚未接入,曲線區寫沒有資產快照
+    const realEquity = render(portfolio({ account: "real", positions: { isDemo: true, data: [] } }));
+    expect(realEquity).not.toContain("尚未接入");
+    expect(block(realEquity, "data-testid", "equity-empty")).toContain(NO_SNAPSHOT);
+    // 總資產區要兩者都不是 DEMO 才寫
+    expect(block(realPositions, "data-testid", "totals-empty")).not.toContain(NO_SNAPSHOT);
+    expect(block(realEquity, "data-testid", "totals-empty")).not.toContain(NO_SNAPSHOT);
   });
 
   it("模擬頁維持原本的無資料", () => {

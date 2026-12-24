@@ -101,7 +101,7 @@ export function strategyTotals(positions: Position[], equity: EquitySeries[]): C
 
 export type TwdTotal =
   | { kind: "sum"; value: number }
-  /** 模擬頁有多個策略:各自獨立,不合計 */
+  /** 模擬頁有兩列以上(多個策略,或同一策略有多個幣別):各自獨立,不合計 */
   | { kind: "independent" }
   | { kind: "missingFx"; currencies: string[] }
   | { kind: "insufficient" };
@@ -109,7 +109,9 @@ export type TwdTotal =
 /**
  * 換算台幣合計。
  * - 真實頁:所有列(每個 bot × 幣別)的總資產都要有,且非台幣都要有匯率,才相加;缺一個就不算。
- * - 模擬頁:只有一個策略時照上面算;兩個以上策略各自獨立,不相加。
+ * - 模擬頁:每一列(bot × 幣別)都當成獨立的資金池。只有一列時照上面算;
+ *   兩列以上就不相加 —— 包括多個策略,也包括同一個策略同時有兩個幣別(例如 TWD 和 USDT)。
+ *   (目前上傳腳本每個模擬 bot 只有一個幣別,所以實際上等於「兩個以上策略不相加」。)
  */
 export function twdTotal(account: Account, groups: CurrencyGroup[], rates: FxRate[]): TwdTotal {
   const rows = groups.flatMap((g) => g.rows);

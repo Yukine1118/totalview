@@ -79,6 +79,14 @@ describe("account 選擇(第 7 項)", () => {
     }
   });
 
+  it("選了帳戶時,規則只列出有勾的區塊(審查 R6)", () => {
+    const only = (blocks: ("trades" | "equity")[]) => buildInstruction({ bot: "x", blocks, market: "TW", account: "real" });
+    expect(only(["trades"])).toContain('- 帳戶:trades 的 "account" 固定寫 "real"');
+    expect(only(["trades"])).not.toContain("equity_snapshots 的");
+    expect(only(["equity"])).toContain('- 帳戶:equity_snapshots 的 "account" 固定寫 "real"');
+    expect(only(["trades", "equity"])).toContain('- 帳戶:trades、equity_snapshots 的 "account" 固定寫 "real"');
+  });
+
   it("勾了持股時照持股決定,不看選擇,也不提醒", () => {
     const real = buildInstruction({ bot: "x", blocks: ["positions_real", "trades", "equity"], market: "TW", account: "paper" });
     expect(accountsOf(real)).toEqual(["real", "real"]);

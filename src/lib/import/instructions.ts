@@ -41,8 +41,13 @@ export function needsAccountChoice(blocks: readonly BlockId[]): boolean {
 /** 沒選帳戶時,範例暫時用的值(指令裡會明寫要改) */
 const PLACEHOLDER_ACCOUNT = "paper";
 
+/** 有勾、而且要寫 account 的區塊名(交易紀錄、資產快照),例如 "trades、equity_snapshots" */
+function accountTargets(blocks: readonly BlockId[]): string {
+  return [blocks.includes("trades") && "trades", blocks.includes("equity") && "equity_snapshots"].filter(Boolean).join("、");
+}
+
 function accountWarning(blocks: readonly BlockId[]): string {
-  const where = [blocks.includes("trades") && "trades", blocks.includes("equity") && "equity_snapshots"].filter(Boolean).join("、");
+  const where = accountTargets(blocks);
   return (
     `⚠️ 請先確認帳戶:${where} 的 "account" 要寫 "real"(真實帳戶)或 "paper"(模擬帳戶)。` +
     `下面範例暫時寫 "${PLACEHOLDER_ACCOUNT}" 只是佔位,不代表這個 bot 是模擬帳戶;請改成這個 bot 實際的帳戶,寫錯會被放到錯的頁面。`
@@ -130,7 +135,7 @@ export function buildInstruction(opts: InstructionOptions): string {
   const unsure = choose && !opts.account;
   const accountRule =
     choose && opts.account
-      ? [`- 帳戶:trades / equity_snapshots 的 "account" 固定寫 "${opts.account}"(${opts.account === "real" ? "真實帳戶" : "模擬帳戶"})。`]
+      ? [`- 帳戶:${accountTargets(blocks)} 的 "account" 固定寫 "${opts.account}"(${opts.account === "real" ? "真實帳戶" : "模擬帳戶"})。`]
       : [];
   return [
     ...(unsure ? [accountWarning(blocks), ""] : []),

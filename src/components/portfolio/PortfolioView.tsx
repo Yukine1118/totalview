@@ -30,9 +30,11 @@ function fresh(account: Account, market: Market, asOf: string | null, now: Date)
 
 export function PortfolioView({ portfolio, now }: { portfolio: Portfolio; now: Date }) {
   const { account, positions, equity, summaries, fx, strategies } = portfolio;
-  const live = isLiveReal(portfolio);
+  // 持股區、資產曲線區各自看自己的資料是不是 DEMO(兩者可能不一樣)
+  const livePositions = account === "real" && !positions.isDemo;
+  const liveEquity = account === "real" && !equity.isDemo;
   const markets = (["TW", "CRYPTO"] as const).filter((m) => positions.data.some((p) => p.market === m));
-  const notConnected = live ? (["TW", "CRYPTO"] as const).filter((m) => !markets.includes(m)) : [];
+  const notConnected = livePositions ? (["TW", "CRYPTO"] as const).filter((m) => !markets.includes(m)) : [];
 
   return (
     <>
@@ -48,7 +50,7 @@ export function PortfolioView({ portfolio, now }: { portfolio: Portfolio; now: D
             ))}
           </ul>
         )}
-        {live && markets.length === 0 ? null : markets.length === 0 ? (
+        {livePositions && markets.length === 0 ? null : markets.length === 0 ? (
           <p className="rounded-[10px] border border-border bg-card px-4 py-3.5 text-sm text-muted">無資料</p>
         ) : (
           <div className="flex flex-col gap-4">
@@ -62,7 +64,7 @@ export function PortfolioView({ portfolio, now }: { portfolio: Portfolio; now: D
       <Section title="資產曲線" isDemo={equity.isDemo}>
         {equity.data.length === 0 ? (
           <p className="rounded-[10px] border border-border bg-card px-4 py-3.5 text-sm text-muted" data-testid="equity-empty">
-            {live ? NO_REAL_SNAPSHOT : "無資料"}
+            {liveEquity ? NO_REAL_SNAPSHOT : "無資料"}
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -128,7 +130,7 @@ export function PortfolioView({ portfolio, now }: { portfolio: Portfolio; now: D
   );
 }
 
-/** 真實頁、而且不是 DEMO:空的地方要寫清楚是「尚未接入」還是「沒有資產快照」 */
+/** 總資產區用:真實頁、而且持股和快照都不是 DEMO,空的地方才寫「沒有資產快照」 */
 function isLiveReal(portfolio: Portfolio): boolean {
   return portfolio.account === "real" && !portfolio.positions.isDemo && !portfolio.equity.isDemo;
 }
