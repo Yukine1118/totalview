@@ -1,4 +1,4 @@
-import type { FxRate, Position } from "@/lib/types";
+import type { Account, EquitySeries, FxRate, Market, Position } from "@/lib/types";
 
 /** 單一持股的計算結果。現價缺漏時,市值與損益都是 null(不猜)。 */
 export type PositionCalc = {
@@ -44,6 +44,81 @@ export function totalsByCurrency(positions: Position[]): CurrencyTotal[] {
     map.set(p.currency, t);
   }
   return [...map.values()];
+}
+
+/** 持股清單的 React key:不同策略可能持有同一檔,所以用 bot + 代號 */
+export function positionKey(p: Pick<Position, "bot" | "symbol">): string {
+  return JSON.stringify([p.bot, p.symbol]);
+}
+
+/** 總資產區的一列:一個策略(= 資產曲線的 bot)在一個幣別下的數字 */
+export type StrategyTotal = {
+  bot: string;
+  market: Market;
+  currency: string;
+  /** 這個策略最新的總資產(資產曲線最後一點);沒有快照 = null */
+  equity: number | null;
+  equityAt: string | null;
+  cash: number | null;
+  /** 只算這個策略自己的持股(bot 相同);沒有持股 = null */
+  holdings: CurrencyTotal | null;
+};
+
+export type CurrencyGroup = { currency: string; market: Market; rows: StrategyTotal[] };
+
+/**
+ * 總資產:依幣別分組,每個策略一列。各策略起始資金獨立,所以策略之間不相加;
+ * 每列的持股市值只算同一個 bot 的持股。
+ * 順序:先照資產曲線出現的順序,再補「有持股、但沒有資產快照」的 bot。
+ */
+export function strategyTotals(positions: Position[], equity: EquitySeries[]): CurrencyGroup[] {
+  const groups = new Map<string, CurrencyGroup>();
+  const rowFor = (bot: string, currency: string, market: Market): StrategyTotal => {
+    const g = groups.get(currency) ?? { currency, market, rows: [] };
+    groups.set(currency, g);
+    let row = g.rows.find((r) => r.bot === bot);
+    if (!row) {
+      row = { bot, market, currency, equity: null, equityAt: null, cash: null, holdings: null };
+      g.rows.push(row);
+    }
+    return row;
+  };
+  for (const s of equity) {
+    const last = s.points[s.points.length - 1] ?? null;
+    const row = rowFor(s.bot, s.currency, s.market);
+    row.equity = last?.equity ?? null;
+    row.equityAt = last?.at ?? null;
+    row.cash = s.cash ?? null;
+  }
+  for (const p of positions) rowFor(p.bot, p.currency, p.market);
+  for (const g of groups.values()) {
+    for (const row of g.rows) {
+      row.holdings = totalsByCurrency(positions.filter((p) => p.bot === row.bot && p.currency === row.currency))[0] ?? null;
+    }
+  }
+  return [...groups.values()];
+}
+
+export type TwdTotal =
+  | { kind: "sum"; value: number }
+  /** 模擬頁有多個策略:各自獨立,不合計 */
+  | { kind: "independent" }
+  | { kind: "missingFx"; currencies: string[] }
+  | { kind: "insufficient" };
+
+/**
+ * 換算台幣合計。
+ * - 真實頁:所有列(每個 bot × 幣別)的總資產都要有,且非台幣都要有匯率,才相加;缺一個就不算。
+ * - 模擬頁:只有一個策略時照上面算;兩個以上策略各自獨立,不相加。
+ */
+export function twdTotal(account: Account, groups: CurrencyGroup[], rates: FxRate[]): TwdTotal {
+  const rows = groups.flatMap((g) => g.rows);
+  if (account === "paper" && rows.length > 1) return { kind: "independent" };
+  const missing = [...new Set(rows.filter((r) => r.currency !== "TWD" && !findRate(r.currency, "TWD", rates)).map((r) => r.currency))];
+  if (missing.length) return { kind: "missingFx", currencies: missing };
+  const converted = rows.map((r) => (r.equity == null ? null : convert(r.equity, r.currency, "TWD", rates)));
+  if (rows.length === 0 || converted.some((v) => v == null)) return { kind: "insufficient" };
+  return { kind: "sum", value: converted.reduce<number>((a, b) => a + (b ?? 0), 0) };
 }
 
 /**
