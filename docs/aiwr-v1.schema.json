@@ -508,6 +508,104 @@
             "additionalProperties": false
           },
           "maxItems": 20
+        },
+        "tasks": {
+          "type": "object",
+          "properties": {
+            "as_of": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "to": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "task": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "priority": {
+                    "type": "string",
+                    "maxLength": 10
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "report": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "updated": {
+                    "type": "string",
+                    "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+                  },
+                  "cases": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "maxItems": 10
+                  },
+                  "ask": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "id",
+                  "task"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 800
+            },
+            "case_order": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "maxItems": 50
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "maxItems": 20
+            },
+            "owner": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "required": [
+            "as_of",
+            "items"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

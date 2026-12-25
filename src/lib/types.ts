@@ -52,7 +52,11 @@ export type Overview = {
   aiUsage: Section<AiUsage[]>;
   bots: Section<BotStatus[]>;
   github: Section<GithubProgress>;
+  tasks: Section<TasksData>;
 };
+
+/** 首頁任務表(payload 是任務表原文,畫面計算在 lib/tasks/derive.ts) */
+export type TasksData = { asOf: string | null; payload: import("@/lib/tasks/derive").TasksPayload | null };
 
 // ───────── 部位(第 3 階段) ─────────
 
