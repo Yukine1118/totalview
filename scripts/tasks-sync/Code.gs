@@ -1,0 +1,124 @@
+/**
+ * AI 作戰室:把 Google 試算表「任務」分頁同步到網站首頁(Google Apps Script)。
+ * 貼到「AI 任務表」試算表 → 擴充功能 → Apps Script。說明見 repo 的 docs/tasks-sync.md。
+ *
+ * 這份程式不含試算表 ID 或任何密碼:
+ * - 讀「目前這份」試算表(綁定在試算表上的指令碼)。
+ * - token 放在「專案設定 → 指令碼屬性」的 TASKS_INGEST_TOKEN(只能寫任務表,寫不了持股)。
+ * - 案子順序、AI 名單、你的名字也放指令碼屬性(CASE_ORDER、AGENTS、OWNER),不寫在程式裡。
+ *
+ * 有變動才送;沒變動時每 20 小時補送一次,讓網站知道同步還活著。
+ */
+
+var AIWR_ENDPOINT = 'https://ai-war-room-gamma.vercel.app/api/ingest';
+var AIWR_SHEET = '任務';
+var AIWR_COLUMNS = {
+  id: '編號', to: '給誰', task: '任務', priority: '優先', status: '狀態',
+  report: '一句回報', url: '結果連結', updated: '更新日期', cases: '案子', ask: '要你做什麼'
+};
+var AIWR_LIMITS = { id: 20, to: 40, task: 500, priority: 10, status: 20, report: 1000, url: 500, ask: 300, caseName: 40 };
+var AIWR_MAX_ROWS = 800;
+var AIWR_HEARTBEAT_HOURS = 20;
+
+/** 純函式:試算表的值(含標題列)→ aiwr/v1 內容。測試會直接呼叫它。 */
+function aiwrBuildReport(values, config, nowIso) {
+  var header = (values[0] || []).map(function (h) { return String(h).trim(); });
+  var idx = {};
+  var missing = [];
+  Object.keys(AIWR_COLUMNS).forEach(function (k) {
+    var i = header.indexOf(AIWR_COLUMNS[k]);
+    if (i < 0) missing.push(AIWR_COLUMNS[k]);
+    idx[k] = i;
+  });
+  if (missing.length) throw new Error('任務表找不到欄位:' + missing.join('、'));
+
+  var cut = function (s, n) { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n) : s; };
+  var date = function (s) {
+    var m = /(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(String(s || ''));
+    if (!m) return '';
+    return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  };
+
+  var items = [];
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var get = function (k) { return row[idx[k]]; };
+    var task = cut(get('task'), AIWR_LIMITS.task);
+    if (!task) continue;
+    var cases = String(get('cases') || '').split(/[、,,]/)
+      .map(function (c) { return cut(c, AIWR_LIMITS.caseName); })
+      .filter(function (c) { return c; })
+      .slice(0, 10);
+    items.push({
+      id: cut(get('id'), AIWR_LIMITS.id) || ('R' + (r + 1)),
+      to: cut(get('to'), AIWR_LIMITS.to),
+      task: task,
+      priority: cut(get('priority'), AIWR_LIMITS.priority),
+      status: cut(get('status'), AIWR_LIMITS.status),
+      report: cut(get('report'), AIWR_LIMITS.report),
+      url: cut(get('url'), AIWR_LIMITS.url),
+      updated: date(get('updated')),
+      cases: cases,
+      ask: cut(get('ask'), AIWR_LIMITS.ask)
+    });
+  }
+  // 太多列時留最新更新的
+  if (items.length > AIWR_MAX_ROWS) {
+    items.sort(function (a, b) { return b.updated.localeCompare(a.updated); });
+    items = items.slice(0, AIWR_MAX_ROWS);
+  }
+
+  var list = function (s) {
+    return String(s || '').split(/[、,,]/).map(function (x) { return cut(x, 40); }).filter(function (x) { return x; });
+  };
+  var tasks = { as_of: nowIso, items: items };
+  var order = list(config.CASE_ORDER);
+  var agents = list(config.AGENTS);
+  if (order.length) tasks.case_order = order.slice(0, 50);
+  if (agents.length) tasks.agents = agents.slice(0, 20);
+  if (config.OWNER) tasks.owner = cut(config.OWNER, 40);
+
+  return { schema: 'aiwr/v1', bot: '任務表', generated_at: nowIso, tasks: tasks };
+}
+
+/** 排程會呼叫這個 */
+function syncTasks() {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty('TASKS_INGEST_TOKEN');
+  if (!token) throw new Error('請在「專案設定 → 指令碼屬性」加入 TASKS_INGEST_TOKEN');
+
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(AIWR_SHEET);
+  if (!sheet) throw new Error('找不到分頁「' + AIWR_SHEET + '」');
+  var values = sheet.getDataRange().getDisplayValues();
+  var nowIso = Utilities.formatDate(new Date(), 'Asia/Taipei', "yyyy-MM-dd'T'HH:mm:ssXXX");
+  var report = aiwrBuildReport(values, props.getProperties(), nowIso);
+
+  // 內容(不含時間)沒變,而且最近送過 → 不送
+  var content = JSON.stringify([report.tasks.items, report.tasks.case_order, report.tasks.agents, report.tasks.owner]);
+  var hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, content, Utilities.Charset.UTF_8));
+  var lastHash = props.getProperty('AIWR_LAST_HASH');
+  var lastSent = Number(props.getProperty('AIWR_LAST_SENT') || 0);
+  if (hash === lastHash && Date.now() - lastSent < AIWR_HEARTBEAT_HOURS * 3600 * 1000) return;
+
+  var res = UrlFetchApp.fetch(AIWR_ENDPOINT, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify(report),
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  if (code !== 200) {
+    // 只記錯誤摘要,不記任務內容
+    throw new Error('同步失敗:HTTP ' + code + ' ' + res.getContentText().slice(0, 300));
+  }
+  props.setProperties({ AIWR_LAST_HASH: hash, AIWR_LAST_SENT: String(Date.now()) });
+}
+
+/** 第一次設定時手動執行一次:建立「每小時」排程(重複執行也只會有一個) */
+function installHourlyTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'syncTasks') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('syncTasks').timeBased().everyHours(1).create();
+}

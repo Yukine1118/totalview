@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { getAllowedSession } from "@/auth";
 import { AppShell } from "@/components/AppShell";
 import { PortfolioView } from "@/components/portfolio/PortfolioView";
+import { Section } from "@/components/DataTime";
+import { BotFlow } from "@/components/overview/BotFlow";
+import { getBotStatuses } from "@/lib/data/overview";
 import { getPortfolio } from "@/lib/data/portfolio";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +14,7 @@ export default async function PaperPortfolioPage() {
   if (!session) redirect("/login");
 
   const now = new Date();
-  const portfolio = await getPortfolio("paper", now);
+  const [portfolio, bots] = await Promise.all([getPortfolio("paper", now), getBotStatuses(now)]);
   const isDemo = portfolio.positions.isDemo || portfolio.equity.isDemo;
 
   return (
@@ -26,6 +29,11 @@ export default async function PaperPortfolioPage() {
         </p>
       )}
       <PortfolioView portfolio={portfolio} now={now} />
+      <div id="bots" className="scroll-mt-28">
+        <Section title="bot 閉環" isDemo={bots.isDemo}>
+          <BotFlow bots={bots.data} now={now} />
+        </Section>
+      </div>
     </AppShell>
   );
 }

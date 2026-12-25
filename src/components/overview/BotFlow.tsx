@@ -7,7 +7,7 @@ const LABEL = { ok: "正常", warn: "注意", stop: "停擺" } as const;
 const BORDER = { ok: "border-l-ok", warn: "border-l-warn", stop: "border-l-stop" } as const;
 const TEXT = { ok: "text-ok", warn: "text-warn", stop: "text-stop" } as const;
 
-/** bot 閉環(沿用 v1):每個 bot 一個節點,左邊色條代表狀態。手機直排、電腦橫排。 */
+/** bot 閉環(沿用 v1;2026-12 從首頁移到模擬部位頁):每個 bot 一個節點,左邊色條代表狀態。手機直排、電腦橫排。 */
 export function BotFlow({ bots, now }: { bots: BotStatus[]; now: Date }) {
   if (bots.length === 0) {
     return <p className="rounded-[10px] border border-border bg-card px-4 py-3.5 text-sm text-muted">無資料</p>;
@@ -47,10 +47,7 @@ export function BotFlow({ bots, now }: { bots: BotStatus[]; now: Date }) {
           );
         })}
       </ol>
-      <p className="mt-2.5 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted">
-        <b className="text-warn">建議加一道關卡:</b>
-        策略回測通過後,先用沒參與優化的期間(樣本外)再驗證一次,才送回模擬交易。這樣可以降低回測漂亮、實盤變差的風險。
-      </p>
+
     </>
   );
 }

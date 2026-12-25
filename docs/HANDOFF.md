@@ -8,13 +8,22 @@
 - 已完成:總覽、真實/模擬部位、貼 JSON 匯入 + 歷史還原、GitHub 工作進度、AI 用量手動更新、產生 bot 指令、
   自動匯入 `POST /api/ingest` + 本機上傳腳本 `scripts/aiwr-upload`。
 - AI 用量:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
+- 首頁任務版(「等你」+ 案子 + 各家 AI)在分支 `feat/home-tasks-preview` 的草稿 PR,尚未合併;任務表同步尚未設定。
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
 ## 待使用者決定的問題
+- 首頁任務版預覽看完後是否合併;合併前要做的 3 項設定見 `docs/tasks-sync.md`。
 - Google AI Studio 用量是否嘗試透過 Cloud Monitoring 自動化(需 GCP 唯讀服務帳號)。
 - 台股休市日清單(`src/config/freshness.ts` 的 `TW_MARKET_HOLIDAYS`)尚未填。
 
 ## 紀錄
+
+### 2026-12-25 · Claude Code(分支 `feat/home-tasks-preview`,草稿 PR,未合併)
+- 做了什麼:把「作戰室首頁草圖」做進首頁。最上面「等你」(任務表 + 開放中的 GitHub PR,高優先先列)、還沒到日子、每個案子(可篩選、點開看細項)、各家 AI、卡住或很久沒動;最下面縮小版 AI 額度(過期寫「舊資料」不顯示數字)。bot 停住才在首頁提醒;bot 閉環移到 `/portfolio/paper#bots`(拿掉每天相同的樣本外提醒);完整 AI 額度卡片移到 `/import/usage`;commit / issues 清單拿掉。
+- 資料來源:比較 4 種做法後選「試算表 Apps Script 有變動才 POST `/api/ingest`(閒置每 20 小時補送)」。新增 `tasks` 資料區塊、任務專用 `TASKS_INGEST_TOKEN`(只能寫 tasks,其他 403)、`scripts/tasks-sync/Code.gs`、`docs/tasks-sync.md`。案子順序、AI 名單、使用者名字放 Apps Script 指令碼屬性,不進 repo。
+- 為什麼 / 重要決定:repo 公開,所以程式、測試、PR 都不含試算表 ID、案子名稱或任務內容;DEMO 全是虛構。正式站沒有任務資料時顯示「無資料」,預覽 / 本機用 DEMO。修正草圖一個小問題:案子只剩「先放著」的事時,原本不會顯示「先放著」。
+- 改了哪些設定:**都還沒做**。上線前要:Supabase 執行 `supabase/migrations/0004_aiwr_tasks_kind.sql`;Vercel 加 `TASKS_INGEST_TOKEN`;試算表貼 Apps Script 並設指令碼屬性、建排程(步驟見 `docs/tasks-sync.md`)。預覽網址要能登入,GitHub OAuth App 要加預覽網址的 Redirect URI(見 PR 說明)。
+- 還沒完成 / 下一步:等使用者看預覽、決定是否合併。草稿 PR #11 未動。
 
 ### 2026-12-24 · Claude Code(分支 `fix/aiwr-batch1-items-1-2-3-4-7`,審查修正,未 push)
 - 做了什麼:依 agy 審查 R1–R6 修正。第 1 項的修正(R1、R2)用 fixup 併回第 1 項的 commit,第 1 項仍只有一個 commit;R3–R6 是另一個「審查修正」commit。

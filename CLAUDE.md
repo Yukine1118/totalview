@@ -35,7 +35,9 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
 - 模擬交易、策略績效、bot 狀態:跟著各 bot 的執行排程。
 
 ## 頁面
-- `/` 總覽:A. AI 用量卡片(Claude Pro、Gemini Pro、Antigravity、Grok Premium、Google AI Studio;已用比例、重置時間、來源 自動/手動、最後更新。Antigravity 另有 5 小時桶一行)B. bot 閉環狀態(ok/warn/stop、最後執行、備註)C. GitHub 工作進度(最近 commit、open issues/PR)
+- `/` 首頁(2026-12 改版,分支 `feat/home-tasks-preview`):最上面「等你」(任務表 + 開放中的 PR)、還沒到日子、每個案子(可篩選)、各家 AI、卡住或很久沒動;最下面縮小版 AI 額度(過期顯示「舊資料」)。bot 有停住才提醒。任務表來源見 `docs/tasks-sync.md`。
+- 舊版首頁內容去向:完整 AI 額度卡片 → `/import/usage`;bot 閉環 → `/portfolio/paper#bots`;commit / issues 清單拿掉。
+- (舊)`/` 總覽:A. AI 用量卡片(Claude Pro、Gemini Pro、Antigravity、Grok Premium、Google AI Studio;已用比例、重置時間、來源 自動/手動、最後更新。Antigravity 另有 5 小時桶一行)B. bot 閉環狀態(ok/warn/stop、最後執行、備註)C. GitHub 工作進度(最近 commit、open issues/PR)
 - `/portfolio/real` 真實部位、`/portfolio/paper` 模擬部位(整頁「模擬」色帶,兩頁必須一眼分得出來)。持股明細、成本、現價、未實現損益、總資產、資產曲線、bot 摘要;台股與加密貨幣幣別分開或可換算。策略績效表(報酬、最大回撤、交易次數、樣本外、迷你曲線)放模擬頁。
 - `/import` 貼 JSON 匯入(可一次貼多個 bot,自動辨識 bot,錯誤指出第幾行)、`/import/history` 歷史版本與還原(標示貼上 / 還原 / 自動匯入)。
 
@@ -66,6 +68,7 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
   `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` 由使用者在 Vercel 後台自行填入(不經過對話)。
   `SUPABASE_URL`(plain)、`SUPABASE_SERVICE_ROLE_KEY`(使用者填,sensitive)、`GITHUB_READ_TOKEN`(選填,使用者填;fine-grained 唯讀)、
   `INGEST_TOKEN`(sensitive,自動匯入用;沒設定則 `/api/ingest` 回 503)。設完要重新部署。
+  `TASKS_INGEST_TOKEN`(sensitive,選填,任務專用:只能寫 `tasks`,送其他資料回 403;給試算表的 Apps Script 用)。
 - Vercel 函式區域固定 `hnd1`(東京,`vercel.json`),和資料庫同區。
 - GitHub OAuth App callback:`https://ai-war-room-gamma.vercel.app/api/auth/callback/github`
 
@@ -105,7 +108,10 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 - `src/lib/usage/` AI 用量 adapter 與手動表單 → JSON(`manualReport.ts`)
 - `scripts/check-secrets.mjs` key 掃描
 - `scripts/aiwr-upload/` 本機上傳腳本(設定範例 `config.example.json`,說明 `README.md`)。`lib/agyUsage.ts` 把 `agy usage --json` 轉成 Antigravity;設定類型 `ai_usage` 讀本機 JSON。真正的設定、水位、`usage/` 輸出不要 commit
-- `src/app/api/ingest/route.ts` 寫入端點;`src/lib/ingest/` 驗證、常數時間比對、冪等
+- `src/app/api/ingest/route.ts` 寫入端點;`src/lib/ingest/` 驗證、常數時間比對、冪等、任務專用 token 範圍檢查
+- `src/lib/tasks/derive.ts` 首頁任務判斷(純函式,有單元測試);`src/lib/data/tasks.ts` 任務表來源(正式站沒資料 → 無資料;預覽/本機 → DEMO);`src/components/home/` 首頁元件
+- `scripts/tasks-sync/Code.gs` 試算表 Apps Script(不含 ID、token;單元測試在 Node 直接跑它的純函式)
+- `supabase/migrations/0004_aiwr_tasks_kind.sql` 允許 kind `tasks`(**尚未在正式資料庫執行**)
 - `docs/` 計畫與文件(`docs/ingest.md` 是自動匯入的操作說明)
 
 ## 階段進度
