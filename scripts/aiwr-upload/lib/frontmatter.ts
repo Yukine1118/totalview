@@ -84,8 +84,21 @@ function isBlankClose(close: string): boolean {
 }
 
 /**
+ * 比對標題前先統一寫法:檔數(六檔、7檔)不管幾檔都算同一個標題,全形括號、\_ 和多餘空白也不影響。
+ * 這樣多買或賣掉一檔、標題變成「持股七檔…」時,仍對得到。
+ */
+function normalizeHeading(text: string): string {
+  return text
+    .replace(/\\_/g, "_")
+    .replace(/（/g, "(")
+    .replace(/）/g, ")")
+    .replace(/\s+/g, "")
+    .replace(/[一二三四五六七八九十兩\d]+檔/g, "N檔");
+}
+
+/**
  * 從某個標題底下的 markdown 表格讀收盤價。
- * 標題(完全相同或包含)、代號欄、收盤欄都由呼叫端指定。表格裡多出來的欄(漲跌)不送。
+ * 標題(完全相同或包含,檔數不同也算)、代號欄、收盤欄都由呼叫端指定。表格裡多出來的欄(漲跌)不送。
  * 只有在對到的標題底下真的有「含代號欄和收盤欄」的表格才算找到;
  * 對到的標題底下沒有這種表格,就繼續往後找下一個對得到的標題。
  * 都找不到回 null,讓呼叫端分得出「沒有這段」和「這段沒有資料」(改試下一個標題或報錯)。
@@ -93,7 +106,7 @@ function isBlankClose(close: string): boolean {
  */
 export function findCloseTable(md: string, heading: string, symbolHeader: string, closeHeader: string): CloseTable | null {
   const lines = md.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").split("\n");
-  const wanted = heading.trim();
+  const wanted = normalizeHeading(heading);
   // 空白標題「包含」在任何標題裡,不能拿來找。
   if (!wanted) return null;
   let inSection = false;
@@ -114,8 +127,7 @@ export function findCloseTable(md: string, heading: string, symbolHeader: string
       // 段落裡的小標題:段落還沒結束,繼續在這段找表格。
       if (inSection && headingMatch[1].length > level) continue;
       // 段落結束(或還沒進段落):看這個標題是不是要找的。
-      const text = headingMatch[2].trim();
-      inSection = text === wanted || text.includes(wanted);
+      inSection = normalizeHeading(headingMatch[2]).includes(wanted);
       level = headingMatch[1].length;
       continue;
     }

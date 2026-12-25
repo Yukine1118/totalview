@@ -649,6 +649,36 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     expect(lastPrices(realDir(report(table(OLD_HEADING, good))))).toEqual({ "9001": 11.5, "9002": 21 });
   });
 
+  it("持股檔數改變、括號或底線寫法不同時,仍對得到預設標題", () => {
+    for (const heading of ["持股七檔（證交所 MI_INDEX）", "持股5檔(證交所 MI_INDEX)", "持股十二檔（證交所 MI\\_INDEX）", "持股七檔收盤（證交所）"]) {
+      expect(lastPrices(realDir(report(table(heading, good))))).toEqual({ "9001": 11.5, "9002": 21 });
+    }
+    // 不相關的標題不會被誤認
+    expect(errorOf(() => build(realDir(report(table("觀察名單七檔（證交所 MI_INDEX）", good)))))).toContain("找不到標題");
+  });
+
+  it("盤後主報完整版的「持股體檢」表也對得到(欄位較多、有合計列、數字有千分位)", () => {
+    const full = (heading: string, close1: string) =>
+      [
+        `## ${heading}`,
+        "",
+        "| 代號 | 名稱 | 股數 | 均價 | 收盤 | 當日漲跌 | 市值 |",
+        "| :---- | :---- | ----: | ----: | ----: | ----: | ----: |",
+        `| 9001 | 虛構甲 | 100 | 10.00 | ${close1} | \\+0.50（+4.55%） | 1,150 |`,
+        "| 9002 | 虛構乙 | 200 | 20.00 | 1,021.00 | \\-1.00（-0.10%） | 204,200 |",
+        "| **合計** |  |  | **成本 5,000** |  |  | **205,350** |",
+        "",
+      ].join("\n");
+    // Google 文件匯出的寫法(3\) 和 MI\_INDEX)和一般寫法都可以
+    for (const heading of ["3\\) 持股體檢（股數依 holdings.csv，收盤依證交所 MI\\_INDEX）", "3) 持股體檢"]) {
+      expect(lastPrices(realDir(report(full(heading, "11.50"))))).toEqual({ "9001": 11.5, "9002": 1021 });
+    }
+    // 兩種表都在時,仍以「持股六檔」為準
+    expect(lastPrices(realDir(report(full("3) 持股體檢", "99"), table(NEW_HEADING, good))))).toEqual({ "9001": 11.5, "9002": 21 });
+    // 前面別的表也有代號和收盤(例如成交量排行),不會拿來用
+    expect(errorOf(() => build(realDir(report(full("2) 成交量前 20", "11.50")))))).toContain("找不到標題");
+  });
+
   it("只寫代號欄 / 收盤欄、沒寫 heading,仍用預設標題", () => {
     expect(lastPrices(realDir(report(table(NEW_HEADING, good))), { symbol: "代號", close: "收盤" })).toEqual({ "9001": 11.5, "9002": 21 });
   });
@@ -658,12 +688,12 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     expect(lastPrices(realDir(md), { heading: "自訂收盤表" })).toEqual({ "9001": 11.5, "9002": 21 });
     // 指定了舊標題、報告只有新標題 → 不會改用新標題,直接失敗
     const message = errorOf(() => build(realDir(report(table(NEW_HEADING, good))), { heading: OLD_HEADING }));
-    expect(message).toContain(`找不到標題「${OLD_HEADING}」底下的收盤價表格。整次上傳沒有送出`);
+    expect(message).toContain(`找不到標題「${OLD_HEADING}」底下的收盤價表格。這個來源沒有送出`);
   });
 
   it("找不到收盤價表格就失敗", () => {
     const message = errorOf(() => build(realDir(report("## 其他段落", "", "沒有表格"))));
-    expect(message).toContain(`找不到標題「${NEW_HEADING}」或「${OLD_HEADING}」`);
+    expect(message).toContain(`找不到標題「${NEW_HEADING}」或「${OLD_HEADING}」或「持股體檢」`);
   });
 
   it("對到的標題底下沒有表格時,繼續往後找同一個標題和下一個預設標題(審查 R2)", () => {
@@ -675,7 +705,7 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     expect(lastPrices(realDir(fallback))).toEqual({ "9001": 11.5, "9002": 21 });
     // 只有標題、底下沒有表格 → 失敗
     const message = errorOf(() => build(realDir(report(`## ${NEW_HEADING}`, "", "沒有表格"))));
-    expect(message).toContain("底下的收盤價表格。整次上傳沒有送出");
+    expect(message).toContain("底下的收盤價表格。這個來源沒有送出");
   });
 
   it("標題底下的表格缺代號欄或收盤欄時失敗並列出表頭(審查 R2)", () => {
@@ -693,7 +723,7 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     const message = errorOf(() =>
       build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | N/A | |", "| 9002 | 虛構乙 | 暫停交易 | |"])))),
     );
-    expect(message).toContain("有 2 檔持股沒有現價(2 檔收盤不是有效數字)。整次上傳沒有送出");
+    expect(message).toContain("有 2 檔持股沒有現價(2 檔收盤不是有效數字)。這個來源沒有送出");
     expect(message).not.toContain("9001");
     expect(message).not.toContain("9002");
     expect(errorOf(() => build(realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 0 | |", "| 9002 | 虛構乙 | 21 | 1 |"])))))).toContain(
@@ -763,8 +793,8 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     expect(built.warnings.some((w) => w.includes("沒有價格來源"))).toBe(true);
   });
 
-  it("runUpload:真實持股缺現價時結束碼 1,整批(含模擬、報告、用量)都不送,水位不更新", async () => {
-    const dir = realDir(report(table(NEW_HEADING, ["| 9001 | 虛構甲 | 11.5 | 0.5 |"]), "## 摘要", "", "虛構摘要"));
+  /** 四種來源都有的設定檔:幣圈模擬、台股模擬(DEMO)+ 真實持股、報告、用量(虛構)。 */
+  function writeFullConfig(dir: string, keep: (type: string) => boolean = () => true): string {
     writeFileSync(
       path.join(dir, "usage.json"),
       JSON.stringify({ ai_usage: [{ service: "Antigravity", used_pct: 20, source: "auto", note: "DEMO", as_of: "2026-12-02T18:00:00+08:00" }] }),
@@ -775,28 +805,107 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
       { type: "tw_real", bot: "真實持股", root: dir, holdings: "holdings.csv", prices_report: "report.md" },
       { type: "report", bot: "真實持股", file: path.join(dir, "report.md"), summary: { section: "摘要", max_chars: 80 } },
       { type: "ai_usage", bot: "用量收集", file: "usage.json" },
-    ];
+    ].filter((s) => keep(s.type));
     const configPath = path.join(dir, "upload.json");
     writeFileSync(configPath, JSON.stringify({ ...config, sources, watermark: "wm.json" }));
-    const fetchImpl = vi.fn();
+    return configPath;
+  }
+
+  async function upload(configPath: string, dryRun = false) {
+    const bodies: Report[][] = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Report[]);
+      return new Response(JSON.stringify({ ok: true, written: 1, skipped: 0 }), { status: 200 });
+    }) as typeof fetch;
     let err = "";
     let out = "";
     const code = await runUpload({
       configPath,
-      dryRun: false,
+      dryRun,
       token: "test-upload-token",
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
       stdout: (s) => (out += s),
       stderr: (s) => (err += s),
     });
+    return { code, err, out, bodies };
+  }
+
+  /** 報告的 producer 要和設定的 bot 相同,否則狀態那個來源也會失敗。 */
+  const fullReport = (rows: string[]) => report(table(NEW_HEADING, rows), "## 摘要", "", "虛構摘要").replace("producer: 虛構", "producer: 真實持股");
+  const missingOne = () => fullReport(["| 9001 | 虛構甲 | 11.5 | 0.5 |"]);
+
+  it("runUpload:真實持股缺現價時只有持股不送,其他來源照送,結束碼 2", async () => {
+    const dir = realDir(missingOne());
+    const configPath = writeFullConfig(dir);
+    const { code, err, bodies } = await upload(configPath);
+    expect(code).toBe(2);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].map((r) => r.bot)).toEqual(
+      expect.arrayContaining(["模擬交易室", "模擬交易室/mean_reversion", "台股模擬交易室", "台股模擬交易室/swing", "真實持股", "用量收集"]),
+    );
+    // 真實持股:狀態和摘要照送,持股整段不送(不用 null 或半套持股蓋掉網站上一版)
+    const real = byBot(bodies[0], "真實持股");
+    expect(real.bot_status?.status).toBe("ok");
+    expect(real).not.toHaveProperty("positions");
+    expect(err).toContain("失敗:tw_real 真實持股:真實持股 有 1 檔持股沒有現價");
+    expect(err).toContain("有 1 個來源失敗沒有送出,其他來源已送出(結束碼 2)");
+    expect(err).not.toContain("9002");
+    // 已送出的模擬交易記進水位,下次不重送
+    expect(existsSync(path.join(dir, "wm.json"))).toBe(true);
+    const again = await upload(configPath);
+    expect(byBot(again.bodies[0], "模擬交易室/mean_reversion").trades).toBeUndefined();
+
+    // dry-run 也是結束碼 2,先試跑就看得到
+    const dry = await upload(configPath, true);
+    expect(dry.code).toBe(2);
+    expect(dry.bodies).toHaveLength(0);
+    expect(parseImport(dry.out).ok).toBe(true);
+    expect(dry.err).toContain("有 1 個來源失敗,正式執行時只會送其他來源");
+  });
+
+  it("runUpload:收盤價補好後再跑,持股會送出,結束碼 0", async () => {
+    const dir = realDir(missingOne());
+    const configPath = writeFullConfig(dir);
+    expect((await upload(configPath)).code).toBe(2);
+    writeFileSync(path.join(dir, "report.md"), fullReport(good));
+    const { code, err, bodies } = await upload(configPath);
+    expect(code).toBe(0);
+    expect(err).not.toContain("失敗");
+    expect(byBot(bodies[0], "真實持股").positions?.[0].items.map((item) => item.last_price)).toEqual([11.5, 21]);
+  });
+
+  it("runUpload:所有來源都失敗時結束碼 1,什麼都不送,水位不更新", async () => {
+    const dir = realDir(missingOne());
+    const { code, err, out, bodies } = await upload(writeFullConfig(dir, (type) => type === "tw_real"));
     expect(code).toBe(1);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(bodies).toHaveLength(0);
+    expect(out).toBe("");
     expect(existsSync(path.join(dir, "wm.json"))).toBe(false);
     expect(err).toContain("有 1 檔持股沒有現價");
-    expect(err).not.toContain("9002");
-    expect(out).toBe("");
+  });
 
-    // dry-run 也一樣失敗,網站維護先跑 dry-run 時就看得到
-    expect(await runUpload({ configPath, dryRun: true, stdout: () => {}, stderr: () => {} })).toBe(1);
+  it("模擬室的檔案缺失時也只影響自己,而且不會只送一半", () => {
+    const dir = realDir(report(table(NEW_HEADING, good)));
+    const config = demoConfig("https://example.com/api/ingest");
+    const sources = config.sources.map((s) =>
+      s.type === "tw_paper" ? { ...s, strategies: [{ name: "swing" }, { name: "flat", positions: "no-such.csv" }] } : s,
+    );
+    const built = buildReports({ ...config, sources }, dir, io, emptyWatermark());
+    expect(built.failures).toHaveLength(1);
+    expect(built.failures[0]).toContain("tw_paper 台股模擬交易室:找不到持股");
+    expect(built.reports.some((r) => r.bot.startsWith("台股模擬交易室"))).toBe(false);
+    expect(built.reports.some((r) => r.bot === "模擬交易室/mean_reversion")).toBe(true);
+    expect(byBot(built.reports, "真實持股").positions).toHaveLength(1);
+  });
+
+  it("不是資料問題的錯(程式錯誤)照舊往外丟,不會被當成單一來源失敗", () => {
+    const dir = realDir(report(table(NEW_HEADING, good)));
+    const broken: Io = {
+      ...io,
+      read: () => {
+        throw new TypeError("程式錯誤");
+      },
+    };
+    expect(errorOf(() => buildReports(demoConfig(), dir, broken, emptyWatermark()))).toBe("程式錯誤");
   });
 });
