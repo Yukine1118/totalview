@@ -48,6 +48,9 @@ function watermarkPath(config: UploadConfig, configDir: string): string {
   return path.resolve(configDir, config.watermark ?? ".aiwr-watermark.json");
 }
 
+/** 有來源失敗、但其他來源已處理時的結束碼。和 1(什麼都沒送)分開,呼叫的例行工作要把「不是 0」都當成失敗。 */
+export const EXIT_PARTIAL = 2;
+
 export async function runUpload(opts: RunOptions): Promise<number> {
   const stdout = opts.stdout ?? ((text) => process.stdout.write(text));
   const stderr = opts.stderr ?? ((text) => process.stderr.write(text));
@@ -65,6 +68,8 @@ export async function runUpload(opts: RunOptions): Promise<number> {
     const wm = loadWatermark(diskIo.exists(wmPath) ? diskIo.read(wmPath) : null);
     const built = buildReports(config, configDir, diskIo, wm);
     for (const warning of built.warnings) stderr(`注意:${warning}\n`);
+    for (const failure of built.failures) stderr(`失敗:${failure}\n`);
+    const doneCode = built.failures.length > 0 ? EXIT_PARTIAL : 0;
     if (built.reports.length === 0) {
       stderr("這次沒有可送出的資料\n");
       return 0;
@@ -76,7 +81,8 @@ export async function runUpload(opts: RunOptions): Promise<number> {
     if (opts.dryRun) {
       stdout(body + "\n");
       stderr("dry-run:沒有送出,水位檔也沒有更新\n");
-      return 0;
+      if (doneCode) stderr(`有 ${built.failures.length} 個來源失敗,正式執行時只會送其他來源(結束碼 ${doneCode})\n`);
+      return doneCode;
     }
 
     const token = opts.token?.trim() ?? "";
@@ -119,7 +125,8 @@ export async function runUpload(opts: RunOptions): Promise<number> {
     writeFileSync(tmp, watermarkJson(next));
     renameSync(tmp, wmPath);
     stderr(`written=${obj.written} skipped=${typeof obj.skipped === "number" ? obj.skipped : "?"}\n`);
-    return 0;
+    if (doneCode) stderr(`有 ${built.failures.length} 個來源失敗沒有送出,其他來源已送出(結束碼 ${doneCode})\n`);
+    return doneCode;
   } catch (e) {
     stderr(`${e instanceof Error ? e.message : "上傳失敗"}\n`);
     return 1;
