@@ -12,11 +12,16 @@
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
 ## 待使用者決定的問題
-- 首頁任務版版面已確認;上線步驟(migration 0004、Vercel token、Apps Script、合併 PR #12)待使用者同意,流程見 `docs/tasks-sync.md`。
+- 首頁任務版上線中:migration 0004 已執行;等使用者加 Vercel token、跑 `checkTasks` 後合併 PR #12(使用者已同意順序),流程見 `docs/tasks-sync.md`。
 - Google AI Studio 用量是否嘗試透過 Cloud Monitoring 自動化(需 GCP 唯讀服務帳號)。
 - 台股休市日清單(`src/config/freshness.ts` 的 `TW_MARKET_HOLIDAYS`)尚未填。
 
 ## 紀錄
+
+### 2026-12-25 · Claude Code(上線第 1 步)
+- 做了什麼:經使用者同意,在正式資料庫執行 migration 0004(`aiwr_items_kind_check` 加入 `tasks`),查詢確認已生效;安全建議只有原本刻意的 RLS INFO。
+- 改了哪些設定:正式資料庫 kind 允許清單多了 `tasks`。舊版正式站程式會忽略這種資料,畫面不變。
+- 還沒完成 / 下一步:使用者做第 2 步(Vercel 加 `TASKS_INGEST_TOKEN`)與第 3 步(試算表貼 Apps Script、跑 `checkTasks`),回報後再合併 PR #12(使用者已同意這個順序)。
 
 ### 2026-12-25 · Claude Code(分支 `feat/home-tasks-preview`,上線準備,未執行任何上線步驟)
 - 做了什麼:使用者確認版面後,備妥 PR #12 的上線。`docs/tasks-sync.md` 改成依序的上線流程(誰做、做完怎麼確認、怎麼退回)。Apps Script 新增 `checkTasks`:讀真實任務表、只印數字與編號的摘要,不送出、不需要 token。

@@ -111,7 +111,7 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 - `src/app/api/ingest/route.ts` 寫入端點;`src/lib/ingest/` 驗證、常數時間比對、冪等、任務專用 token 範圍檢查
 - `src/lib/tasks/derive.ts` 首頁任務判斷(純函式,有單元測試);`src/lib/data/tasks.ts` 任務表來源(正式站沒資料 → 無資料;預覽/本機 → DEMO);`src/components/home/` 首頁元件
 - `scripts/tasks-sync/Code.gs` 試算表 Apps Script(不含 ID、token;單元測試在 Node 直接跑它的純函式)
-- `supabase/migrations/0004_aiwr_tasks_kind.sql` 允許 kind `tasks`(**尚未在正式資料庫執行**)
+- `supabase/migrations/0004_aiwr_tasks_kind.sql` 允許 kind `tasks`(2026-12-25 已在正式資料庫執行)
 - `docs/` 計畫與文件(`docs/ingest.md` 是自動匯入的操作說明)
 
 ## 階段進度
