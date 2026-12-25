@@ -19,24 +19,33 @@
 - 程式(`scripts/tasks-sync/Code.gs`)不含試算表 ID 或 token;案子順序、AI 名單、你的名字放在 Apps Script 的「指令碼屬性」,不進 repo。
 - 有變動才送;沒變動時每 20 小時補送一次。網站上「任務表」的資料時間超過 26 小時沒更新會標「資料過期」。
 
-## 你要做的設定(4 步,約 10 分鐘)
+## 上線流程(依序做;每一步做完再做下一步)
 
-> 合併、上線前先看預覽。以下是**決定上線時**才需要做的。
+> 預覽網址有 Vercel 登入保護,Apps Script 送不進去,所以「真實任務表」改用第 3 步的 `checkTasks`(只檢查、不送出)試跑。
+> 標「需同意」的步驟,Claude 可以代做,但要使用者先點頭。
 
-### 1. Supabase:執行 migration 0004
+| # | 步驟 | 誰做 | 做完會怎樣 / 怎麼確認 |
+|---|---|---|---|
+| 0 | (選做)GitHub OAuth App 加預覽網址的 Redirect URI(見 PR #12 說明),在預覽看 DEMO 版面 | 使用者 | 能登入預覽 |
+| 1 | Supabase 執行 `supabase/migrations/0004_aiwr_tasks_kind.sql` | Claude 代做(需同意)或使用者在 SQL Editor 貼上 | 資料庫接受「任務表」。現在的正式站程式會忽略這種資料,畫面不變 |
+| 2 | 產生亂碼,在 Vercel 新增 `TASKS_INGEST_TOKEN`(Secret,勾 Production) | 使用者(token 不經過對話) | 第 4 步合併時的自動部署會讀到它 |
+| 3 | 試算表貼 Apps Script、設指令碼屬性,執行 **`checkTasks`**,看「執行記錄」的摘要 | 使用者 | 摘要只有數字和編號:欄位是否齊全、列數、哪些列沒填案子/編號、大小是否超過上限。**不會送出任何東西** |
+| 4 | 合併 PR #12 | Claude 代做(需同意)或使用者按 Merge | 正式站換成新首頁(任務區先顯示「任務表還沒接上」,PR 仍會出現在「等你」) |
+| 5 | Apps Script 執行 `syncTasks` 一次,再執行 `installHourlyTrigger` | 使用者 | 正式首頁出現真實任務表;之後每小時檢查一次 |
+| 6 | 確認正式站紀錄沒有錯誤、資料庫收到任務表、更新交接紀錄 | Claude | — |
 
-讓資料庫接受「任務表」這種資料。Supabase 專案 `ai-war-room` → SQL Editor → New query →
-把 `supabase/migrations/0004_aiwr_tasks_kind.sql` 整份貼上 → Run。可以重跑,不刪資料。
-沒執行前,任務表送進來會被拒絕(其他資料不受影響)。
+萬一要退回:在 GitHub 對合併的 PR 按 Revert,或在 Vercel 把正式站切回上一個部署(Instant Rollback)。migration 0004 只放寬允許清單,留著不影響舊程式;要停止同步就到 Apps Script 刪掉排程。
 
-### 2. Vercel:新增 `TASKS_INGEST_TOKEN`
+### Supabase migration 0004 怎麼手動執行
+
+Supabase 專案 `ai-war-room` → SQL Editor → New query → 把 `supabase/migrations/0004_aiwr_tasks_kind.sql` 整份貼上 → Run。可以重跑,不刪資料。
+
+### Vercel token 怎麼加
 
 1. 在自己的電腦產生亂碼(不要貼到聊天、不要 commit):`openssl rand -base64 32`
-2. Vercel → 專案 `ai-war-room` → Settings → Environment Variables → 新增 `TASKS_INGEST_TOKEN`,
-   類型 Secret,環境勾 Production(要用預覽網址測就再勾 Preview)。
-3. 重新部署一次。
+2. Vercel → 專案 `ai-war-room` → Settings → Environment Variables → 新增 `TASKS_INGEST_TOKEN`,類型 Secret,勾 Production,Save。不用自己重新部署:合併 PR 時的自動部署就會讀到。
 
-### 3. 試算表:貼上 Apps Script
+### Apps Script 怎麼裝
 
 1. 打開「AI 任務表」→ 擴充功能 → Apps Script。
 2. 把 `scripts/tasks-sync/Code.gs` 全部貼上,存檔。
@@ -44,15 +53,13 @@
 
    | 屬性 | 值 | 必填 |
    |---|---|---|
-   | `TASKS_INGEST_TOKEN` | 第 2 步產生的亂碼 | ✅ |
+   | `TASKS_INGEST_TOKEN` | Vercel 那把同樣的亂碼(`checkTasks` 試跑不需要,`syncTasks` 才要) | ✅ |
    | `OWNER` | 你在「給誰」欄的名字 | 建議 |
    | `CASE_ORDER` | 案子在首頁的順序,用逗號或「、」分開 | 選填 |
    | `AGENTS` | 要列在「各家 AI」的名稱,用逗號或「、」分開 | 選填 |
 
-### 4. 試算表:建立每小時排程
-
-在 Apps Script 上方選 `installHourlyTrigger` → 執行。第一次會問權限(讀這份試算表、連到外部網址),按允許。
-接著選 `syncTasks` → 執行一次,幾秒後重新整理網站首頁就會看到真實任務表。
+4. 試跑(第 3 步):上方選 `checkTasks` → 執行。第一次會問權限(讀這份試算表),按允許。下方「執行記錄」會出現摘要。
+5. 正式上線(第 5 步,PR 合併後):選 `syncTasks` → 執行(會再問「連到外部網址」的權限);再選 `installHourlyTrigger` → 執行,建立每小時排程。
 
 同步失敗時,Google 會寄信通知(Apps Script 的預設行為);錯誤訊息只有 HTTP 狀態,不含任務內容。
 

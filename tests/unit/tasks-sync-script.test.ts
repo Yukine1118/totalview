@@ -50,3 +50,20 @@ describe("Apps Script(scripts/tasks-sync/Code.gs)", () => {
     expect(code).not.toMatch(/spreadsheets\/d\/|openById|Bearer [A-Za-z0-9]/);
   });
 });
+
+describe("Apps Script 試跑摘要(checkTasks)", () => {
+  const summarize = ctx.aiwrSummarize as (report: unknown, rows: number) => string;
+  it("只有數字和編號,不含任務內容", () => {
+    const values = [
+      HEADER,
+      ["1", "AI 甲", "秘密任務內容", "高", "進行中", "秘密回報", "", "2026-12-24", "", "", ""],
+      ["", "AI 乙", "另一個秘密", "", "待辦", "", "", "", "案子甲", "", ""],
+    ];
+    const out = summarize(build(values, { OWNER: "使用者" }, NOW), 2);
+    expect(out).toContain("要送出的任務列數:2");
+    expect(out).toContain("沒填「案子」的列:1");
+    expect(out).toContain("沒填「編號」的列(會用列號代替):R3");
+    expect(out).toContain("你的名字(OWNER):已設定");
+    expect(out).not.toMatch(/秘密|案子甲|使用者/);
+  });
+});

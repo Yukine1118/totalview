@@ -12,11 +12,17 @@
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
 ## 待使用者決定的問題
-- 首頁任務版預覽看完後是否合併;合併前要做的 3 項設定見 `docs/tasks-sync.md`。
+- 首頁任務版版面已確認;上線步驟(migration 0004、Vercel token、Apps Script、合併 PR #12)待使用者同意,流程見 `docs/tasks-sync.md`。
 - Google AI Studio 用量是否嘗試透過 Cloud Monitoring 自動化(需 GCP 唯讀服務帳號)。
 - 台股休市日清單(`src/config/freshness.ts` 的 `TW_MARKET_HOLIDAYS`)尚未填。
 
 ## 紀錄
+
+### 2026-12-25 · Claude Code(分支 `feat/home-tasks-preview`,上線準備,未執行任何上線步驟)
+- 做了什麼:使用者確認版面後,備妥 PR #12 的上線。`docs/tasks-sync.md` 改成依序的上線流程(誰做、做完怎麼確認、怎麼退回)。Apps Script 新增 `checkTasks`:讀真實任務表、只印數字與編號的摘要,不送出、不需要 token。
+- 查到的事:預覽網址有 Vercel 登入保護(ssoProtection: all_except_custom_domains),Apps Script 送不進預覽,所以不做「送到預覽試跑」,改用 `checkTasks`。正式資料庫目前的 kind 檢查叫 `aiwr_items_kind_check`,現有資料都在允許清單內,migration 0004 可以直接套用(只讀查詢確認,未執行)。PR #12 可乾淨合併、Vercel 檢查通過,基底分支沒有新 commit。
+- 改了哪些設定:沒有。migration 0004、Vercel `TASKS_INGEST_TOKEN`、Apps Script、合併 PR 都等使用者同意。
+- 還沒完成 / 下一步:等使用者一次回覆要不要執行上線步驟(見 `docs/tasks-sync.md`「上線流程」)。
 
 ### 2026-12-25 · Claude Code(分支 `feat/home-tasks-preview`,草稿 PR,未合併)
 - 做了什麼:把「作戰室首頁草圖」做進首頁。最上面「等你」(任務表 + 開放中的 GitHub PR,高優先先列)、還沒到日子、每個案子(可篩選、點開看細項)、各家 AI、卡住或很久沒動;最下面縮小版 AI 額度(過期寫「舊資料」不顯示數字)。bot 停住才在首頁提醒;bot 閉環移到 `/portfolio/paper#bots`(拿掉每天相同的樣本外提醒);完整 AI 額度卡片移到 `/import/usage`;commit / issues 清單拿掉。
