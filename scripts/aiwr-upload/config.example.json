@@ -42,7 +42,6 @@
       "holdings": "holdings.csv",
       "prices_report": "report.md",
       "price_table": {
-        "heading": "持股六檔收盤（證交所）",
         "symbol": "代號",
         "close": "收盤"
       }

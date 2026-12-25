@@ -16,6 +16,28 @@
 
 ## 紀錄
 
+### 2026-12-24 · Claude Code(分支 `fix/aiwr-batch1-items-1-2-3-4-7`,審查修正,未 push)
+- 做了什麼:依 agy 審查 R1–R6 修正。第 1 項的修正(R1、R2)用 fixup 併回第 1 項的 commit,第 1 項仍只有一個 commit;R3–R6 是另一個「審查修正」commit。
+  - R1:報告表格收盤是 N/A、暫停交易、0 以下這類不是有效數字的值,不再在讀表格時丟出帶代號的錯;先記下來,價格檔有值就用價格檔,沒有的才算「收盤不是有效數字」失敗。沒持有的代號不影響。
+  - R2:`findCloseTable` 要在對到的標題底下真的找到含代號欄、收盤欄的表格才算找到,否則繼續找下一個標題;空白標題回 null;設定檔 `price_table.heading` 先 trim 再要求非空。找不到時訊息改成「找不到標題「…」底下的收盤價表格」。
+  - R3:`tests/unit/portfolio-view.test.ts` 的 `block()` 改成只取那個元素(到對應的結束標籤),並確認改壞元件時原本的斷言會失敗。
+  - R4:持股區、資產曲線區各自看自己的 `isDemo`;總資產區仍要兩者都不是 DEMO。
+  - R5:只改註解:模擬頁每個 bot × 幣別都當成獨立資金池,兩列以上就不合計(含同一策略兩個幣別),補測試固定這個行為。
+  - R6:「產生 bot 指令」選了帳戶時,規則只列有勾的區塊。
+- 改了哪些設定:沒有環境變數或 migration。
+- 還沒完成 / 下一步:等網站維護開 PR。箱上上傳執行副本要同步的檔案不變(`lib/config.ts`、`frontmatter.ts`、`map.ts`)。
+
+### 2026-12-24 · Claude Code(分支 `fix/aiwr-batch1-items-1-2-3-4-7`,未 push)
+- 做了什麼:未完成功能清單第 1、2、3、4、7 項,共 3 個 commit。
+  - 第 1 項(上傳腳本):`price_table.heading` 不寫時同時認新標題「持股六檔（證交所 MI_INDEX）」和舊標題「持股六檔收盤（證交所）」;寫了只找那一個。有價格來源時,找不到標題、收盤空白、對不到收盤價 → 送出前丟錯,整次上傳不送(所有來源都不送)、結束碼 1。訊息只寫檔數與原因。
+  - 第 2 項:部位頁「總資產」依幣別分組、每個策略(bot)一列,不相加策略;台幣合計在模擬頁多個策略時不算,真實頁要每列都有總資產和匯率才算(`strategyTotals`、`twdTotal` 在 `src/lib/portfolio.ts`)。
+  - 第 3 項:手機持股卡片顯示 bot;清單 key 改成 bot + 代號(`positionKey`)。
+  - 第 4 項:真實頁且非 DEMO 時,沒持股的市場寫「尚未接入」,沒快照寫「真實帳戶沒有資產快照」。
+  - 第 7 項:「產生 bot 指令」勾了交易紀錄或資產快照、沒勾持股時,要選真實/模擬;沒選就在指令最前面和規則裡提醒確認 account(範例暫填 paper 當佔位,仍可通過匯入檢查)。
+- 為什麼 / 重要決定:各模擬策略起始資金獨立,所以不合計。vitest 改用自動 JSX runtime,才能用 `renderToStaticMarkup` 做元件測試(`tests/unit/portfolio-view.test.ts`)。
+- 改了哪些設定:沒有環境變數或 migration。
+- 還沒完成 / 下一步:等審查後由網站維護開 PR。箱上上傳執行副本要同步 `scripts/aiwr-upload/lib/config.ts`、`frontmatter.ts`、`map.ts`;箱上設定檔若寫了舊 `price_table.heading`,要拿掉或改新標題,否則會失敗。「尚未接入」只依「這個市場有沒有真實持股」判斷,分不出「已接入但全部賣光」。
+
 ### 2026-12-23 · Claude Code 寫、網站維護驗證
 - 做了什麼:zod 3.25.76 → 4.6.7(修 GHSA-mrhx-c7xc-m3w5,3.x 沒有修正版),移除 `zod-to-json-schema`。
   `schema.ts` 的 `required_error`/`invalid_type_error`/`errorMap` 改成 v4 `error`;`parse.ts` 不再靠 v3 的 `issue.received`,改從原始 JSON 依 path 取值;

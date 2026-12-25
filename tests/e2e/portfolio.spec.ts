@@ -43,6 +43,20 @@ test.describe("部位頁(DEMO)", () => {
     await expect(page.locator('[data-strategy="Vegas 通道"]:visible')).toContainText("+4.10%");
   });
 
+  test("模擬頁:總資產每個策略一列,持股寫出策略名稱", async ({ page }) => {
+    await page.goto("/portfolio/paper");
+    await expect(page.locator('[data-strategy-total="台股模擬交易室"]')).toBeVisible();
+    await expect(page.locator('[data-strategy-total="模擬交易室"]')).toBeVisible();
+    await expect(page.getByTestId("twd-total")).toContainText("各策略資金獨立");
+    await expect(page.locator('[data-symbol="SOL"]:visible')).toContainText("模擬交易室");
+  });
+
+  test("DEMO 真實頁不標「尚未接入」", async ({ page }) => {
+    await page.goto("/portfolio/real");
+    await expect(page.getByText("尚未接入")).toHaveCount(0);
+    await expect(page.getByText("真實帳戶沒有資產快照")).toHaveCount(0);
+  });
+
   test("真實頁沒有策略績效表", async ({ page }) => {
     await page.goto("/portfolio/real");
     await expect(page.getByRole("heading", { name: "策略績效" })).toHaveCount(0);

@@ -89,6 +89,25 @@ test.describe("產生 bot 指令", () => {
     await page.getByRole("button", { name: "檢查格式並預覽" }).click();
     await expect(page.getByText("格式檢查通過,共 1 個 bot")).toBeVisible();
   });
+
+  test("產生 bot 指令:只勾交易紀錄時要選帳戶,沒選就提醒", async ({ page }) => {
+    await page.goto("/import/instructions");
+    await page.getByLabel("bot 名稱").fill("虛構 bot");
+    await page.getByLabel(/交易紀錄/).check();
+    await expect(page.getByTestId("account-choice")).toBeVisible();
+    await expect(page.getByTestId("account-choice").getByRole("alert")).toContainText("還沒選帳戶");
+    expect(await page.getByLabel("產生的指令").inputValue()).toContain("請先確認帳戶");
+
+    await page.getByLabel("真實帳戶(real)").check();
+    await expect(page.getByTestId("account-choice").getByRole("alert")).toHaveCount(0);
+    const text = await page.getByLabel("產生的指令").inputValue();
+    expect(text).toContain('"account": "real"');
+    expect(text).not.toContain("請先確認帳戶");
+
+    // 勾了持股就不用選
+    await page.getByLabel(/模擬持股/).check();
+    await expect(page.getByTestId("account-choice")).toHaveCount(0);
+  });
 });
 
 test.describe("手動更新 AI 用量", () => {
