@@ -67,3 +67,14 @@ describe("Apps Script 試跑摘要(checkTasks)", () => {
     expect(out).not.toMatch(/秘密|案子甲|使用者/);
   });
 });
+
+describe("Apps Script 產生 token(createTasksToken)", () => {
+  it("64 個英數字,每次都不同", async () => {
+    const { randomUUID } = await import("node:crypto");
+    const make = ctx.aiwrNewToken as (uuid: () => string) => string;
+    const a = make(randomUUID);
+    const b = make(randomUUID);
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).not.toBe(b);
+  });
+});

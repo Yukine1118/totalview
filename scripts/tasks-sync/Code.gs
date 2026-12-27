@@ -147,6 +147,27 @@ function syncTasks() {
   props.setProperties({ AIWR_LAST_HASH: hash, AIWR_LAST_SENT: String(Date.now()) });
 }
 
+/** 純函式:用兩個隨機 UUID 組成 64 字的 token(約 244 位元隨機) */
+function aiwrNewToken(uuid) {
+  return (uuid() + uuid()).replace(/-/g, '');
+}
+
+/**
+ * 不用終端機產生 token:執行一次,會存進「指令碼屬性」的 TASKS_INGEST_TOKEN,
+ * 並在「執行記錄」顯示一次,請複製貼到 Vercel 的 TASKS_INGEST_TOKEN。
+ * 已經有 token 時不會覆蓋(要換新的,先到指令碼屬性刪掉舊的再執行)。
+ */
+function createTasksToken() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TASKS_INGEST_TOKEN')) {
+    throw new Error('已經有 TASKS_INGEST_TOKEN 了。要換新的,先到「專案設定 → 指令碼屬性」刪掉它再執行。');
+  }
+  var token = aiwrNewToken(function () { return Utilities.getUuid(); });
+  props.setProperty('TASKS_INGEST_TOKEN', token);
+  console.log('已存進指令碼屬性。請把下面這一行完整複製,貼到 Vercel 的 TASKS_INGEST_TOKEN(不要貼到聊天):');
+  console.log(token);
+}
+
 /** 第一次設定時手動執行一次:建立「每小時」排程(重複執行也只會有一個) */
 function installHourlyTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {

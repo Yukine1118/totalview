@@ -28,8 +28,8 @@
 |---|---|---|---|
 | 0 | (選做)GitHub OAuth App 加預覽網址的 Redirect URI(見 PR #12 說明),在預覽看 DEMO 版面 | 使用者 | 能登入預覽 |
 | 1 | Supabase 執行 `supabase/migrations/0004_aiwr_tasks_kind.sql` | Claude 代做(需同意)或使用者在 SQL Editor 貼上 | 資料庫接受「任務表」。現在的正式站程式會忽略這種資料,畫面不變 |
-| 2 | 產生亂碼,在 Vercel 新增 `TASKS_INGEST_TOKEN`(Secret,勾 Production) | 使用者(token 不經過對話) | 第 4 步合併時的自動部署會讀到它 |
-| 3 | 試算表貼 Apps Script、設指令碼屬性,執行 **`checkTasks`**,看「執行記錄」的摘要 | 使用者 | 摘要只有數字和編號:欄位是否齊全、列數、哪些列沒填案子/編號、大小是否超過上限。**不會送出任何東西** |
+| 2 | 試算表貼 Apps Script,執行 **`createTasksToken`**(自動產生 token 並存好),把執行記錄裡那一行貼到 Vercel 新增 `TASKS_INGEST_TOKEN`(Secret,勾 Production) | 使用者(token 不經過對話;不需要終端機) | 第 4 步合併時的自動部署會讀到它 |
+| 3 | 設其他指令碼屬性,執行 **`checkTasks`**,看「執行記錄」的摘要 | 使用者 | 摘要只有數字和編號:欄位是否齊全、列數、哪些列沒填案子/編號、大小是否超過上限。**不會送出任何東西** |
 | 4 | 合併 PR #12 | Claude 代做(需同意)或使用者按 Merge | 正式站換成新首頁(任務區先顯示「任務表還沒接上」,PR 仍會出現在「等你」) |
 | 5 | Apps Script 執行 `syncTasks` 一次,再執行 `installHourlyTrigger` | 使用者 | 正式首頁出現真實任務表;之後每小時檢查一次 |
 | 6 | 確認正式站紀錄沒有錯誤、資料庫收到任務表、更新交接紀錄 | Claude | — |
@@ -40,10 +40,15 @@
 
 Supabase 專案 `ai-war-room` → SQL Editor → New query → 把 `supabase/migrations/0004_aiwr_tasks_kind.sql` 整份貼上 → Run。可以重跑,不刪資料。
 
-### Vercel token 怎麼加
+### token 怎麼產生、怎麼加到 Vercel(不需要終端機)
 
-1. 在自己的電腦產生亂碼(不要貼到聊天、不要 commit):`openssl rand -base64 32`
-2. Vercel → 專案 `ai-war-room` → Settings → Environment Variables → 新增 `TASKS_INGEST_TOKEN`,類型 Secret,勾 Production,Save。不用自己重新部署:合併 PR 時的自動部署就會讀到。
+1. 先照下面「Apps Script 怎麼裝」的第 1–2 步把程式貼好。
+2. Apps Script 上方選 `createTasksToken` → 執行(第一次會問權限,按允許)。它會產生一組 64 字的亂碼,自動存進「指令碼屬性」的 `TASKS_INGEST_TOKEN`,並在下方「執行記錄」顯示一次。
+3. 複製執行記錄裡那一整行亂碼(不要貼到聊天)。
+4. Vercel → 專案 `ai-war-room` → Settings → Environment Variables → 新增 `TASKS_INGEST_TOKEN`,類型 Secret,勾 Production,Value 貼上,Save。不用自己重新部署:合併 PR 時的自動部署就會讀到。
+
+想用終端機自己產生也可以:Mac / Linux 用 `openssl rand -base64 32`;Windows PowerShell 用
+`[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))`。產生後要同時貼到 Vercel 和指令碼屬性。
 
 ### Apps Script 怎麼裝
 
@@ -53,7 +58,7 @@ Supabase 專案 `ai-war-room` → SQL Editor → New query → 把 `supabase/mig
 
    | 屬性 | 值 | 必填 |
    |---|---|---|
-   | `TASKS_INGEST_TOKEN` | Vercel 那把同樣的亂碼(`checkTasks` 試跑不需要,`syncTasks` 才要) | ✅ |
+   | `TASKS_INGEST_TOKEN` | 執行 `createTasksToken` 會自動填好,不用手動加 | ✅ |
    | `OWNER` | 你在「給誰」欄的名字 | 建議 |
    | `CASE_ORDER` | 案子在首頁的順序,用逗號或「、」分開 | 選填 |
    | `AGENTS` | 要列在「各家 AI」的名稱,用逗號或「、」分開 | 選填 |
