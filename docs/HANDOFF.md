@@ -8,7 +8,7 @@
 - 已完成:總覽、真實/模擬部位、貼 JSON 匯入 + 歷史還原、GitHub 工作進度、AI 用量手動更新、產生 bot 指令、
   自動匯入 `POST /api/ingest` + 本機上傳腳本 `scripts/aiwr-upload`。
 - AI 用量:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
-- 首頁任務版(「等你」+ 案子 + 各家 AI)已上線(PR #12);任務表由試算表 Apps Script 每小時同步。
+- 首頁(額度 → 等你 → 卡住 → AI 在做)已上線;任務表由試算表 Apps Script 每小時同步。
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
 ## 待使用者決定的問題
@@ -17,11 +17,11 @@
 
 ## 紀錄
 
-### 2026-12-27 · Claude Code(分支 `feat/home-glance`,首頁第二次改版,未合併)
+### 2026-12-27 · Claude Code(首頁第二次改版,經使用者同意上線)
 - 做了什麼:使用者用三輪版面測試(私人頁面,範例資料)選出首頁版面,做進網站。AI 額度移到最上面排成一排;急的「等你」放大(最多 3 件);卡住自己一塊;AI 在做寫「做到哪」(任務表的一句回報,沒寫就顯示無資料)。很久沒動、每個案子、還沒到日子收在最下面。「各家 AI」卡片拿掉,併進 AI 在做(手上沒事的 AI 列在最後一行)。
 - 為什麼 / 重要決定:使用者的介面喜好寫在 `CLAUDE.md`「專案是什麼」,之後改介面先看那段。全站配色改藍、沒選過主題時預設暗色;選「跟隨系統」現在會存成 `system`(以前是不存)。
 - 改了哪些設定:沒有環境變數或 migration。
-- 還沒完成 / 下一步:等使用者看預覽、決定要不要上線。
+- 還沒完成 / 下一步:使用者用真實資料看過後,再決定要不要微調。要退回就 revert「首頁第二次改版」那個 commit。
 
 ### 2026-12-27 · Claude Code(首頁任務版上線完成)
 - 做了什麼:使用者跑 `checkTasks` 摘要正常(44 列、欄位齊全)、Vercel `TASKS_INGEST_TOKEN` 已設定(Production)後,經使用者同意合併 PR #12(squash,`e4473b5`),正式站自動部署成功。使用者執行 `syncTasks` 與 `installHourlyTrigger`;資料庫已收到 bot「任務表」kind `tasks` 一份(44 列,來源 ingest),正式站紀錄無錯誤。
