@@ -8,15 +8,19 @@
 - 已完成:總覽、真實/模擬部位、貼 JSON 匯入 + 歷史還原、GitHub 工作進度、AI 用量手動更新、產生 bot 指令、
   自動匯入 `POST /api/ingest` + 本機上傳腳本 `scripts/aiwr-upload`。
 - AI 用量:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
-- 首頁任務版(「等你」+ 案子 + 各家 AI)在分支 `feat/home-tasks-preview` 的草稿 PR,尚未合併;任務表同步尚未設定。
+- 首頁任務版(「等你」+ 案子 + 各家 AI)已上線(PR #12);任務表由試算表 Apps Script 每小時同步。
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
 ## 待使用者決定的問題
-- 首頁任務版上線中:migration 0004 已執行;等使用者加 Vercel token、跑 `checkTasks` 後合併 PR #12(使用者已同意順序),流程見 `docs/tasks-sync.md`。
 - Google AI Studio 用量是否嘗試透過 Cloud Monitoring 自動化(需 GCP 唯讀服務帳號)。
 - 台股休市日清單(`src/config/freshness.ts` 的 `TW_MARKET_HOLIDAYS`)尚未填。
 
 ## 紀錄
+
+### 2026-12-27 · Claude Code(首頁任務版上線完成)
+- 做了什麼:使用者跑 `checkTasks` 摘要正常(44 列、欄位齊全)、Vercel `TASKS_INGEST_TOKEN` 已設定(Production)後,經使用者同意合併 PR #12(squash,`e4473b5`),正式站自動部署成功。使用者執行 `syncTasks` 與 `installHourlyTrigger`;資料庫已收到 bot「任務表」kind `tasks` 一份(44 列,來源 ingest),正式站紀錄無錯誤。
+- 改了哪些設定:正式站上線新首頁;試算表 Apps Script 每小時排程已建立(在使用者的 Google 帳號,不在 repo)。
+- 還沒完成 / 下一步:無。可選:GitHub OAuth App 的預覽 Redirect URI 若有加,可以留著或刪掉;分支 `feat/home-tasks-preview` 可刪。
 
 ### 2026-12-27 · Claude Code(上線第 2 步改法)
 - 做了什麼:使用者用終端機產生 token 失敗(Windows 沒有 openssl / 可能用平板),Apps Script 新增 `createTasksToken`:產生 64 字亂碼存進指令碼屬性並印一次,讓使用者貼到 Vercel。`docs/tasks-sync.md` 第 2 步改用它(保留 Mac / PowerShell 指令當替代)。

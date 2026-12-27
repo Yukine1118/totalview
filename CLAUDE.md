@@ -24,7 +24,7 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
    - `/api/ingest` 不靠 GitHub 登入,只認環境變數 `INGEST_TOKEN`。沒設定就回 503,不寫入。比對是常數時間。回應不含庫裡的資料。
    - 伺服器端讀「給人看的資料」前仍用 `getAllowedSession()` 檢查一次。
    - 新增頁面 / API 時,把路徑加進 `tests/e2e/auth.spec.ts` 的清單。`/api/ingest` 改測 `tests/e2e/ingest.spec.ts`,相近路徑仍留在登入清單。
-3. 網站以唯讀為主。寫入只有兩條,都進同一套版本歷史(可還原):登入後貼 JSON,或本機腳本用 token `POST /api/ingest`(先驗證,不合法就不寫)。**不做任何下單或交易功能。**
+3. 網站以唯讀為主。寫入都進同一套版本歷史(可還原):登入後貼 JSON,或用 token `POST /api/ingest`(本機腳本用 `INGEST_TOKEN`;試算表 Apps Script 用只能寫任務表的 `TASKS_INGEST_TOKEN`)。先驗證,不合法就不寫。**不做任何下單或交易功能。**
 4. **不存放任何有交易或提款權限的 key。** secret 只放 `.env.local` / Vercel 環境變數。`SUPABASE_SERVICE_ROLE_KEY` 只在伺服器端用,禁止 `NEXT_PUBLIC_` 前綴。commit 前跑 `npm run check:secrets`。
 5. **不編造數據。** 沒資料顯示「無資料」;範例資料一律標示 **DEMO**。匯率沒有來源就不換算。
 6. 每個數字旁顯示「資料時間」;超過預期更新時間用顏色警示「資料過期」(設定在 `src/config/freshness.ts`,第 2 階段建立)。
@@ -35,9 +35,8 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
 - 模擬交易、策略績效、bot 狀態:跟著各 bot 的執行排程。
 
 ## 頁面
-- `/` 首頁(2026-12 改版,分支 `feat/home-tasks-preview`):最上面「等你」(任務表 + 開放中的 PR)、還沒到日子、每個案子(可篩選)、各家 AI、卡住或很久沒動;最下面縮小版 AI 額度(過期顯示「舊資料」)。bot 有停住才提醒。任務表來源見 `docs/tasks-sync.md`。
+- `/` 首頁(2026-12-27 上線,PR #12):最上面「等你」(任務表 + 開放中的 PR)、還沒到日子、每個案子(可篩選)、各家 AI、卡住或很久沒動;最下面縮小版 AI 額度(過期顯示「舊資料」)。bot 有停住才提醒。任務表來源見 `docs/tasks-sync.md`。
 - 舊版首頁內容去向:完整 AI 額度卡片 → `/import/usage`;bot 閉環 → `/portfolio/paper#bots`;commit / issues 清單拿掉。
-- (舊)`/` 總覽:A. AI 用量卡片(Claude Pro、Gemini Pro、Antigravity、Grok Premium、Google AI Studio;已用比例、重置時間、來源 自動/手動、最後更新。Antigravity 另有 5 小時桶一行)B. bot 閉環狀態(ok/warn/stop、最後執行、備註)C. GitHub 工作進度(最近 commit、open issues/PR)
 - `/portfolio/real` 真實部位、`/portfolio/paper` 模擬部位(整頁「模擬」色帶,兩頁必須一眼分得出來)。持股明細、成本、現價、未實現損益、總資產、資產曲線、bot 摘要;台股與加密貨幣幣別分開或可換算。策略績效表(報酬、最大回撤、交易次數、樣本外、迷你曲線)放模擬頁。
 - `/import` 貼 JSON 匯入(可一次貼多個 bot,自動辨識 bot,錯誤指出第幾行)、`/import/history` 歷史版本與還原(標示貼上 / 還原 / 自動匯入)。
 
@@ -68,7 +67,7 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
   `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` 由使用者在 Vercel 後台自行填入(不經過對話)。
   `SUPABASE_URL`(plain)、`SUPABASE_SERVICE_ROLE_KEY`(使用者填,sensitive)、`GITHUB_READ_TOKEN`(選填,使用者填;fine-grained 唯讀)、
   `INGEST_TOKEN`(sensitive,自動匯入用;沒設定則 `/api/ingest` 回 503)。設完要重新部署。
-  `TASKS_INGEST_TOKEN`(sensitive,選填,任務專用:只能寫 `tasks`,送其他資料回 403;給試算表的 Apps Script 用)。
+  `TASKS_INGEST_TOKEN`(sensitive,任務專用:只能寫 `tasks`,送其他資料回 403;給試算表的 Apps Script 用;已設定,Production)。
 - Vercel 函式區域固定 `hnd1`(東京,`vercel.json`),和資料庫同區。
 - GitHub OAuth App callback:`https://ai-war-room-gamma.vercel.app/api/auth/callback/github`
 
@@ -95,7 +94,7 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 - `src/lib/allowlist.ts` 白名單判斷(純函式,有單元測試)
 - `src/middleware.ts` 全站守門
 - `src/components/` 共用 UI(`AppShell`、`Card`、`ThemeToggle`、`DataTime`(資料時間 + 過期警示)、`Section`、`DemoBadge`)
-- `src/components/overview/` 總覽頁元件(`UsageCards`、`BotFlow`、`GithubProgressCard`)
+- `src/components/overview/` 舊總覽元件(`UsageCards` 現在用在 `/import/usage`、`BotFlow` 用在模擬部位頁)
 - `src/components/portfolio/` 部位頁元件(`PortfolioView`、`StrategyTable`);`src/components/charts.tsx`(`Sparkline`、`EquityChart`,純 SVG)
 - `src/lib/portfolio.ts` 損益/幣別加總/匯率換算/格式(有單元測試)。**不同幣別不直接相加;沒有匯率就不換算(USDT 不視為 USD)。**
 - `AppShell` 的 `variant="paper"`:模擬頁的紫色外框 + 斜紋「模擬交易 PAPER」色帶
@@ -123,6 +122,7 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 - [x] 6. GitHub 進度(讀 GitHub API,10 分鐘快取;`GITHUB_READ_TOKEN` 已設定)
 - [x] 6b. 「產生 bot 指令」工具 `/import/instructions`(`src/lib/import/instructions.ts`;單元測試跑遍 511 種區塊組合 × 2 市場,保證範例能匯入)
 - [x] 7. 各服務用量 adapter(查證見 `docs/ai-usage-feasibility.md`)。Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由 `agy usage --json` 自動上傳(2026-12,和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。`/import/usage` 仍是手動備援
+- [x] 9. 首頁任務版(PR #12,2026-12-27 上線):試算表 Apps Script 每小時檢查、有變動才送 `/api/ingest`(任務專用 `TASKS_INGEST_TOKEN`);migration 0004 已執行。說明 `docs/tasks-sync.md`
 - [x] 8. 自動匯入:`POST /api/ingest` + 本機腳本 `scripts/aiwr-upload`(`docs/ingest.md`)。`INGEST_TOKEN` 已設定、`0003` migration 已執行,2026-12 已有自動匯入成功(審查通過)
 
 ## AI 用量(2026-11 初查,2026-12-03 更新)
