@@ -56,7 +56,19 @@ export type AgentCard = {
   lastDone: string | null;
 };
 
-export type StuckItem = { name: string; why: string; who: string; id: string };
+/** stuck = 標「卡住」;quiet = 沒標卡住,但 7 天以上沒更新 */
+export type StuckItem = { kind: "stuck" | "quiet"; name: string; why: string; who: string; id: string };
+
+export type DoingItem = {
+  id: string;
+  name: string;
+  who: string;
+  /** 還沒開始(待辦) */
+  todo: boolean;
+  /** 做到哪:任務表的「一句回報」;沒寫就是 null(畫面顯示無資料) */
+  progress: string | null;
+  when: string;
+};
 
 export type HomeTasks = {
   waitNow: Task[];
@@ -67,6 +79,9 @@ export type HomeTasks = {
   noCase: string[];
   agents: AgentCard[];
   stuck: StuckItem[];
+  doing: DoingItem[];
+  /** 手上沒有任何未完成任務的 AI */
+  idle: string[];
 };
 
 export type OpenPr = { repo: string; title: string; url?: string; at: string };
@@ -97,6 +112,14 @@ export function leadDay(ask: string, now: Date): number | null {
 export function md(updated: string): string {
   const m = /^\d{4}-(\d{1,2})-(\d{1,2})/.exec(updated || "");
   return m ? `${+m[1]}/${+m[2]}` : "";
+}
+
+/** 今天 / 昨天 / N 天前;沒有日期回空字串 */
+export function dayLabel(updated: string, now: Date): string {
+  const d = ymdDay(updated);
+  if (d === null) return "";
+  const n = taipeiDay(now) - d;
+  return n <= 0 ? "今天" : n === 1 ? "昨天" : `${n} 天前`;
 }
 
 const HANDOFF = /^交給\s*([^:：\s]+(?:\s[^:：\s]+)?)\s*[:：]\s*/;
@@ -272,10 +295,24 @@ export function buildHome(tasks: Task[], prs: Task[], payload: Pick<TasksPayload
   const stuck: StuckItem[] = tasks
     .filter((t) => t.stuck || (t.open && age(t) >= 7))
     .map((t) => ({
+      kind: t.stuck ? ("stuck" as const) : ("quiet" as const),
       name: t.name,
-      why: t.stuck ? `卡住:${t.report || "沒寫原因"}` : `${age(t)} 天沒更新`,
+      why: t.stuck ? t.report || "沒寫原因" : `${age(t)} 天沒更新`,
       who: t.who,
       id: t.id,
+    }));
+
+  // AI 在做:不含等你、先放著的;做到一半的排前面,還沒開始的排後面
+  const doing: DoingItem[] = tasks
+    .filter((t) => t.ai && !t.wait && !t.hold)
+    .sort((a, b) => Number(a.status === "待辦") - Number(b.status === "待辦") || byUpdated(a, b))
+    .map((t) => ({
+      id: t.id,
+      name: t.sync ? shortName(t.task.replace(/^聊天進度[:：]\s*/, "")) : t.name,
+      who: t.who,
+      todo: t.status === "待辦",
+      progress: t.report || null,
+      when: dayLabel(t.updated, now),
     }));
 
   return {
@@ -287,6 +324,8 @@ export function buildHome(tasks: Task[], prs: Task[], payload: Pick<TasksPayload
     noCase: tasks.filter((t) => !t.cases.length).map((t) => t.id),
     agents,
     stuck,
+    doing,
+    idle: agents.filter((a) => a.state === "idle").map((a) => a.name),
   };
 }
 

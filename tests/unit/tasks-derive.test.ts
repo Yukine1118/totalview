@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHome, leadDay, prsToTasks, safeUrl, shortName, toTasks, type TasksPayload } from "@/lib/tasks/derive";
+import { dayLabel, buildHome, leadDay, prsToTasks, safeUrl, shortName, toTasks, type TasksPayload } from "@/lib/tasks/derive";
 
 // 台北時間 2026-12-25 12:00
 const now = new Date("2026-12-25T04:00:00Z");
@@ -92,7 +92,8 @@ describe("buildHome", () => {
   });
 
   it("卡住或 7 天以上沒更新會列出來", () => {
-    expect(home.stuck.map((s) => `${s.id}:${s.why}`)).toEqual(["4:卡住:缺資料", "6:24 天沒更新", "7:15 天沒更新"]);
+    expect(home.stuck.map((s) => `${s.id}:${s.why}`)).toEqual(["4:缺資料", "6:24 天沒更新", "7:15 天沒更新"]);
+    expect(home.stuck.map((s) => s.kind)).toEqual(["stuck", "quiet", "quiet"]);
   });
 
   it("開放中的 PR 也放進「等你」", () => {
@@ -116,5 +117,45 @@ describe("小工具", () => {
     expect(safeUrl("https://example.com/a")).toBe("https://example.com/a");
     expect(safeUrl("javascript:alert(1)")).toBeNull();
     expect(safeUrl("http://example.com")).toBeNull();
+  });
+});
+
+describe("首頁的 AI 在做與日期", () => {
+  const now = new Date("2026-12-27T04:00:00Z");
+  const home = (items: Record<string, unknown>[]) => {
+    const payload = { as_of: now.toISOString(), owner: "我", agents: ["AI 甲", "AI 乙"], items } as unknown as Parameters<typeof toTasks>[0];
+    return buildHome(toTasks(payload, now), [], payload, now);
+  };
+
+  it("只算 AI 手上的事:等你、先放著、卡住、完成都不算;還沒開始的排後面", () => {
+    const h = home([
+      { id: "1", to: "AI 甲", task: "還沒開始", status: "待辦", updated: "2026-12-27" },
+      { id: "2", to: "AI 甲", task: "做到一半", status: "進行中", report: "做了一半", updated: "2026-12-26" },
+      { id: "3", to: "AI 甲", task: "要你決定", status: "進行中", ask: "選一個", updated: "2026-12-26" },
+      { id: "4", to: "AI 甲", task: "放著", status: "待辦", ask: "先放著:之後再說", updated: "2026-12-26" },
+      { id: "5", to: "AI 甲", task: "卡住的", status: "卡住", updated: "2026-12-26" },
+      { id: "6", to: "AI 甲", task: "做完了", status: "完成", updated: "2026-12-26" },
+      { id: "7", to: "我", task: "自己的事", status: "進行中", updated: "2026-12-26" },
+    ]);
+    expect(h.doing.map((d) => [d.id, d.todo, d.progress, d.when])).toEqual([
+      ["2", false, "做了一半", "昨天"],
+      ["1", true, null, "今天"],
+    ]);
+    expect(h.idle).toEqual(["AI 乙"]);
+  });
+
+  it("沒回報就是 null,不猜進度;聊天進度列用任務名當標題", () => {
+    const h = home([
+      { id: "1", to: "AI 甲", task: "沒回報", status: "進行中", updated: "2026-12-27" },
+      { id: "2", to: "AI 乙", task: "聊天進度:網站", status: "進行中", report: "選好版面", updated: "2026-12-20" },
+    ]);
+    expect(h.doing.map((d) => [d.name, d.progress])).toEqual([["沒回報", null], ["網站", "選好版面"]]);
+  });
+
+  it("dayLabel 用台北日期算", () => {
+    expect(dayLabel("2026-12-27", now)).toBe("今天");
+    expect(dayLabel("2026-12-27", new Date("2026-12-27T16:30:00Z"))).toBe("昨天");
+    expect(dayLabel("2026-12-20", now)).toBe("7 天前");
+    expect(dayLabel("", now)).toBe("");
   });
 });
