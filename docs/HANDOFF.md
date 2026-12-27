@@ -18,6 +18,11 @@
 
 ## 紀錄
 
+### 2026-12-27 · Claude Code(上線第 2 步改法)
+- 做了什麼:使用者用終端機產生 token 失敗(Windows 沒有 openssl / 可能用平板),Apps Script 新增 `createTasksToken`:產生 64 字亂碼存進指令碼屬性並印一次,讓使用者貼到 Vercel。`docs/tasks-sync.md` 第 2 步改用它(保留 Mac / PowerShell 指令當替代)。
+- 改了哪些設定:沒有。
+- 還沒完成 / 下一步:使用者貼 Apps Script → `createTasksToken` → 貼 Vercel → 設其他屬性 → `checkTasks` 回報摘要後,合併 PR #12。
+
 ### 2026-12-25 · Claude Code(上線第 1 步)
 - 做了什麼:經使用者同意,在正式資料庫執行 migration 0004(`aiwr_items_kind_check` 加入 `tasks`),查詢確認已生效;安全建議只有原本刻意的 RLS INFO。
 - 改了哪些設定:正式資料庫 kind 允許清單多了 `tasks`。舊版正式站程式會忽略這種資料,畫面不變。
