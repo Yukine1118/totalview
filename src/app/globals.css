@@ -24,6 +24,11 @@
   /* 模擬頁專用色(紫色,刻意避開 ok/warn/stop 的綠黃紅,不會和狀態色混淆) */
   --paper: #6d28d9;
   --paper-bg: #f3f0fa;
+  /* 首頁「等你」與 AI 標籤的底色(沿用作戰室首頁草圖) */
+  --you-bg: #fdf1df;
+  --you-line: #efd9b6;
+  --on-warn: #ffffff;
+  --soft: #dcefec;
   color-scheme: light;
 }
 
@@ -44,6 +49,10 @@
     --none: #6b7570;
     --paper: #a78bfa;
     --paper-bg: #17151f;
+    --you-bg: #2e2512;
+    --you-line: #4a3c1c;
+    --on-warn: #2a1a00;
+    --soft: #17332f;
     color-scheme: dark;
   }
 }
@@ -64,6 +73,10 @@
   --none: #6b7570;
   --paper: #a78bfa;
   --paper-bg: #17151f;
+  --you-bg: #2e2512;
+  --you-line: #4a3c1c;
+  --on-warn: #2a1a00;
+  --soft: #17332f;
   color-scheme: dark;
 }
 
@@ -83,6 +96,10 @@
   --color-none: var(--none);
   --color-paper: var(--paper);
   --color-paper-bg: var(--paper-bg);
+  --color-you-bg: var(--you-bg);
+  --color-you-line: var(--you-line);
+  --color-on-warn: var(--on-warn);
+  --color-soft: var(--soft);
   --font-sans: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }

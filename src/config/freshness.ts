@@ -22,6 +22,7 @@ type FreshnessConfig = {
   paper: FreshnessRule;
   strategies: FreshnessRule;
   github: FreshnessRule;
+  tasks: FreshnessRule;
 };
 
 export const FRESHNESS: FreshnessConfig = {
@@ -54,6 +55,9 @@ export const FRESHNESS: FreshnessConfig = {
 
   /** GitHub 工作進度 */
   github: { kind: "interval", maxAgeMin: 30 },
+
+  /** 任務表:Apps Script 有變動才送,閒置時每天補送一次 → 超過 26 小時算過期 */
+  tasks: { kind: "interval", maxAgeMin: 26 * HOUR },
 };
 
 /**

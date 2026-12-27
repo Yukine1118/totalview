@@ -214,3 +214,71 @@ describe("migration 0003", () => {
     expect(sql).not.toContain("aiwr_import(");
   });
 });
+
+describe("任務專用 token(TASKS_INGEST_TOKEN)", () => {
+  const TASKS = "unit-test-tasks-only-token";
+  const tasksReport = JSON.stringify({
+    schema: "aiwr/v1",
+    bot: "任務表",
+    generated_at: "2026-12-24T12:00:00+08:00",
+    tasks: {
+      as_of: "2026-12-24T12:00:00+08:00",
+      items: [{ id: "1", to: "AI 甲", task: "DEMO 任務", status: "進行中", cases: ["DEMO 案子"] }],
+    },
+  });
+  const env = { INGEST_TOKEN: TOKEN, TASKS_INGEST_TOKEN: TASKS };
+
+  it("可以寫任務表", async () => {
+    const d = deps();
+    const res = await handleIngest(post(tasksReport, `Bearer ${TASKS}`), env, d);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true, written: 1, skipped: 0 });
+  });
+
+  it("不能寫其他資料(403,整批不寫)", async () => {
+    const d = deps();
+    const res = await handleIngest(post(valid, `Bearer ${TASKS}`), env, d);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("forbidden_scope");
+    expect(d.write).not.toHaveBeenCalled();
+  });
+
+  it("混了任務表和其他資料也整批拒絕", async () => {
+    const mixed = JSON.stringify([JSON.parse(tasksReport), JSON.parse(valid)]);
+    const d = deps();
+    const res = await handleIngest(post(mixed, `Bearer ${TASKS}`), env, d);
+    expect(res.status).toBe(403);
+    expect(d.write).not.toHaveBeenCalled();
+  });
+
+  it("只設定任務專用 token 時,完整 token 不存在、任務仍可寫", async () => {
+    const d = deps();
+    const res = await handleIngest(post(tasksReport, `Bearer ${TASKS}`), { TASKS_INGEST_TOKEN: TASKS }, d);
+    expect(res.status).toBe(200);
+    const bad = await handleIngest(post(tasksReport, `Bearer ${TOKEN}`), { TASKS_INGEST_TOKEN: TASKS }, d);
+    expect(bad.status).toBe(401);
+  });
+
+  it("完整 token 仍然可以寫任務表", async () => {
+    const d = deps();
+    const res = await handleIngest(post(tasksReport, `Bearer ${TOKEN}`), env, d);
+    expect(res.status).toBe(200);
+  });
+
+  it("任務表內容沒變就略過,不會每小時多一個版本", async () => {
+    const items = parseImport(tasksReport).blocks[0].items;
+    const d = deps({ latestItems: async () => items });
+    const res = await handleIngest(post(tasksReport, `Bearer ${TASKS}`), env, d);
+    expect(res.body).toEqual({ ok: true, written: 0, skipped: 1 });
+    expect(d.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("migration 0004", () => {
+  const sql = readFileSync(path.join(__dirname, "../../supabase/migrations/0004_aiwr_tasks_kind.sql"), "utf8");
+  it("只放寬 kind 清單加入 tasks,不刪資料", () => {
+    expect(sql).toContain("'tasks'");
+    expect(sql).toMatch(/'bot_status', 'ai_usage', 'positions_real', 'positions_paper', 'trades', 'equity', 'strategies', 'summary', 'fx', 'tasks'/);
+    expect(sql).not.toMatch(/\b(delete|truncate|drop\s+table)\b/i);
+  });
+});

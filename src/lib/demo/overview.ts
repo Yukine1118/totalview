@@ -5,7 +5,7 @@ import type { Overview } from "@/lib/types";
  * 時間是相對「現在」產生的,這樣才看得到 正常 / 即將過期 / 已過期 / 無資料 四種狀態。
  * 第 4 階段接上 Supabase 後,有真實資料的區塊就不再顯示 DEMO。
  */
-export function demoOverview(now: Date = new Date()): Overview {
+export function demoOverview(now: Date = new Date()): Omit<Overview, "tasks"> {
   const ago = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
   const later = (hours: number) => new Date(now.getTime() + hours * 3_600_000).toISOString();
 

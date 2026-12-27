@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 
 /**
  * 給本機上傳腳本用的寫入端點。不看 GitHub 登入(middleware 只放行這一個路徑),
- * 只認 Authorization: Bearer <INGEST_TOKEN>。
+ * 只認 Authorization: Bearer <INGEST_TOKEN>,或只能寫任務表的 <TASKS_INGEST_TOKEN>。
  * 成功時只回傳寫了幾個 bot,不回傳庫裡的資料。
  */
 
@@ -29,10 +29,10 @@ function headerSaysTooLarge(header: string | null): boolean {
   return Number(header) > IMPORT_MAX_CHARS;
 }
 
-function readIngestToken(): string | undefined {
+function readEnv(name: "INGEST_TOKEN" | "TASKS_INGEST_TOKEN"): string | undefined {
   // 動態讀取,避免 Next 在 build 時把 process.env.INGEST_TOKEN 寫死。
   // 同一份 build 才能在執行時看到 Vercel 或測試程序設定的值。
-  return process.env["INGEST_TOKEN"];
+  return process.env[name];
 }
 
 /** 先確認 token 再讀本文:沒帶對 token 的請求不會把本文讀進記憶體。handleIngest 仍會再判斷一次。 */
@@ -45,9 +45,12 @@ function tokenMatches(authorization: string | null, configured: string | undefin
 async function run(req: Request) {
   const contentLengthHeader = req.headers.get("content-length");
   const authorization = req.headers.get("authorization");
-  const ingestToken = readIngestToken();
-  // 沒通過 token,或 Content-Length 已經超過上限,就不要把本文讀進記憶體。
-  const shouldRead = req.method === "POST" && tokenMatches(authorization, ingestToken) && !headerSaysTooLarge(contentLengthHeader);
+  const ingestToken = readEnv("INGEST_TOKEN");
+  const tasksToken = readEnv("TASKS_INGEST_TOKEN");
+  // 兩把 token 都比過(不提早返回);都沒通過,或 Content-Length 已經超過上限,就不要把本文讀進記憶體。
+  const okFull = tokenMatches(authorization, ingestToken);
+  const okTasks = tokenMatches(authorization, tasksToken);
+  const shouldRead = req.method === "POST" && (okFull || okTasks) && !headerSaysTooLarge(contentLengthHeader);
   const body = shouldRead ? await req.text() : "";
   const result = await handleIngest(
     {
@@ -56,7 +59,7 @@ async function run(req: Request) {
       body,
       contentLengthHeader,
     },
-    { INGEST_TOKEN: ingestToken },
+    { INGEST_TOKEN: ingestToken, TASKS_INGEST_TOKEN: tasksToken },
     deps,
   );
   if (result.written > 0) revalidatePath("/", "layout");

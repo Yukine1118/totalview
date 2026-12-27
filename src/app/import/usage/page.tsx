@@ -2,6 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAllowedSession } from "@/auth";
 import { AppShell } from "@/components/AppShell";
+import { Section } from "@/components/DataTime";
+import { UsageCards } from "@/components/overview/UsageCards";
+import { getAiUsage } from "@/lib/data/overview";
 import { fetchCurrentItems, isDbConfigured } from "@/lib/db";
 import { readAllUsage, USAGE_ADAPTERS } from "@/lib/usage";
 import { isoToTaipeiLocal } from "@/lib/usage/manualReport";
@@ -13,8 +16,9 @@ export default async function ManualUsagePage() {
   const session = await getAllowedSession();
   if (!session) redirect("/login");
 
+  const now = new Date();
   const dbReady = isDbConfigured();
-  const current = await readAllUsage(dbReady ? await fetchCurrentItems() : [], new Date());
+  const [current, usage] = await Promise.all([readAllUsage(dbReady ? await fetchCurrentItems() : [], now), getAiUsage(now)]);
   const initial: UsageRow[] = USAGE_ADAPTERS.map((a, i) => ({
     service: a.service,
     whereToCheck: a.whereToCheck,
@@ -38,7 +42,12 @@ export default async function ManualUsagePage() {
         Antigravity 用本機指令 agy usage 自動上傳(和 Gemini App 的額度不同);Grok Premium 的完整額度仍要手動,只有 Bot 用掉的部分可以自動上傳。
         這張表單也是 Antigravity 和 Grok 的備援。儲存時會走和「匯入」一樣的檢查,並留下歷史版本。
       </p>
-      <UsageForm initial={initial} dbReady={dbReady} />
+      <Section title="目前的額度" isDemo={usage.isDemo}>
+        <UsageCards items={usage.data} now={now} />
+      </Section>
+      <Section title="更新數字">
+        <UsageForm initial={initial} dbReady={dbReady} />
+      </Section>
     </AppShell>
   );
 }

@@ -4,6 +4,7 @@ import { demoOverview } from "@/lib/demo/overview";
 import { toBotStatuses } from "@/lib/data/fromItems";
 import { readAllUsage } from "@/lib/usage";
 import { getGithubSection } from "@/lib/data/github";
+import { isProductionDeploy, tasksSection } from "@/lib/data/tasks";
 import type { Overview } from "@/lib/types";
 
 /**
@@ -14,12 +15,25 @@ import type { Overview } from "@/lib/types";
  */
 export async function getOverview(now: Date = new Date()): Promise<Overview> {
   const github = await getGithubSection(now);
-  if (!isDbConfigured()) return { ...demoOverview(now), github };
+  if (!isDbConfigured()) return { ...demoOverview(now), github, tasks: tasksSection(null, now, false) };
 
   const items = await fetchCurrentItems();
   return {
     aiUsage: { isDemo: false, data: await readAllUsage(items, now) },
     bots: { isDemo: false, data: toBotStatuses(items) },
     github,
+    tasks: tasksSection(items, now, isProductionDeploy()),
   };
+}
+
+/** bot 狀態(模擬部位頁用) */
+export async function getBotStatuses(now: Date = new Date()) {
+  if (!isDbConfigured()) return demoOverview(now).bots;
+  return { isDemo: false, data: toBotStatuses(await fetchCurrentItems()) };
+}
+
+/** AI 額度(手動更新頁顯示完整卡片用) */
+export async function getAiUsage(now: Date = new Date()) {
+  if (!isDbConfigured()) return demoOverview(now).aiUsage;
+  return { isDemo: false, data: await readAllUsage(await fetchCurrentItems(), now) };
 }

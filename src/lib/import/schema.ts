@@ -138,6 +138,43 @@ export const fxSchema = z
   })
   .strict();
 
+/**
+ * 任務表(Google 試算表「任務」分頁)。由試算表裡的 Apps Script 送進來,見 docs/tasks-sync.md。
+ * 欄位都是試算表原文;網站只顯示、不改寫。任務內容是私人資料,只會存在資料庫,不會進 repo。
+ */
+const shortText = (max: number) => z.string({ error: typeError("必填", "應該是文字") }).trim().max(max, `最多 ${max} 個字`);
+
+export const taskItemSchema = z
+  .object({
+    id: text(20),
+    to: shortText(40).optional(),
+    task: text(500),
+    priority: shortText(10).optional(),
+    status: shortText(20).optional(),
+    report: shortText(1000).optional(),
+    url: shortText(500).optional(),
+    updated: z
+      .string({ error: typeError("必填", "應該是文字(日期)") })
+      .regex(/^(\d{4}-\d{2}-\d{2})?$/, "日期格式要像 2026-12-24")
+      .optional(),
+    cases: z.array(text(40)).max(10).optional(),
+    ask: shortText(300).optional(),
+  })
+  .strict();
+
+export const tasksSchema = z
+  .object({
+    as_of: isoTime,
+    items: z.array(taskItemSchema, { error: typeError("Required", "應該是陣列 [ ... ]") }).max(800, "最多 800 列"),
+    /** 案子在首頁的排列順序(沒列到的排在後面);放在資料裡,不寫進程式 */
+    case_order: z.array(text(40)).max(50).optional(),
+    /** 「各家 AI」要列出的名稱(沒有任務也顯示「空檔」) */
+    agents: z.array(text(40)).max(20).optional(),
+    /** 使用者在「給誰」欄的名字(預設 Yukine);給這個名字的未完成任務算「等你」 */
+    owner: text(40).optional(),
+  })
+  .strict();
+
 export const reportSchema = z
   .object({
     schema: z.literal("aiwr/v1", { error: () => '必須是 "aiwr/v1"' }),
@@ -151,12 +188,13 @@ export const reportSchema = z
     strategies: strategiesSchema.optional(),
     summary: summarySchema.optional(),
     fx_rates: z.array(fxSchema).max(20).optional(),
+    tasks: tasksSchema.optional(),
   })
   .strict()
   // v3 的 superRefine 在只有「多餘欄位」或子欄位 check 失敗時仍會執行;v4 預設會略過,用 when 保留 v3 行為
   .refine(
     (r) =>
-      ["bot_status", "ai_usage", "positions", "trades", "equity_snapshots", "strategies", "summary", "fx_rates"].some(
+      ["bot_status", "ai_usage", "positions", "trades", "equity_snapshots", "strategies", "summary", "fx_rates", "tasks"].some(
         (k) => r[k as keyof typeof r] !== undefined,
       ),
     { message: "至少要有一個資料區塊(例如 bot_status)", path: [], when: v3RefineWhen },
@@ -174,7 +212,7 @@ export type Report = z.infer<typeof reportSchema>;
 /** 存進資料庫的一筆 */
 export type ImportItem = {
   bot: string;
-  kind: "bot_status" | "ai_usage" | "positions_real" | "positions_paper" | "trades" | "equity" | "strategies" | "summary" | "fx";
+  kind: "bot_status" | "ai_usage" | "positions_real" | "positions_paper" | "trades" | "equity" | "strategies" | "summary" | "fx" | "tasks";
   key: string;
   as_of: string;
   payload: unknown;
@@ -198,6 +236,7 @@ export function reportToItems(r: Report): ImportItem[] {
   if (r.strategies) out.push({ bot, kind: "strategies", key: "", as_of: r.strategies.as_of, payload: r.strategies });
   if (r.summary) out.push({ bot, kind: "summary", key: "", as_of: r.summary.as_of, payload: r.summary });
   for (const f of r.fx_rates ?? []) out.push({ bot, kind: "fx", key: `${f.base}/${f.quote}`, as_of: f.as_of, payload: f });
+  if (r.tasks) out.push({ bot, kind: "tasks", key: "", as_of: r.tasks.as_of, payload: r.tasks });
   return out;
 }
 
@@ -211,4 +250,5 @@ export const KIND_LABEL: Record<ImportItem["kind"], string> = {
   strategies: "策略績效",
   summary: "摘要",
   fx: "匯率",
+  tasks: "任務表",
 };
