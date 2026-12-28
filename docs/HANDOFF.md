@@ -17,6 +17,14 @@
 
 ## 紀錄
 
+### 2026-12-28 · Claude Code(分支 `feat/claude-usage-auto`,未合併、未上線)
+- 做了什麼(兩個 commit):
+  - Claude Pro 額度自動回報:`scripts/claude-usage` 用 `claude -p` 讀回應附帶的額度(`rate_limit_event`),送 `/api/ingest`。新增額度專用 `USAGE_INGEST_TOKEN`(只能寫 `ai_usage`,其他 403)。首頁的 5 小時額度過了重置時間就不顯示。
+  - 修 Antigravity / Grok 額度 12/10 起停更:`agy usage --json` 對完全沒用過的桶會省略 `reset_time`,`agyUsage.ts` 因此報錯,箱上合併步驟連 Grok 一起卡住。現在沒用過的桶可以缺 `reset_time`,用過卻缺仍報錯。
+- 為什麼 / 重要決定:額度由程式讀官方數字,不讓 AI 自己估。百分比的格式沒有正式文件,變了就報錯不送。
+- 改了哪些設定:**都還沒做**。上線步驟見 `docs/claude-usage.md`(Vercel 變數、專用雲端環境、Network secret、排程)。沒有 migration。
+- 還沒完成 / 下一步:等使用者同意上線。箱上(網站維護)要做:合併後同步 `scripts/aiwr-upload/lib/agyUsage.ts`;`collect-usage.sh` 改成 agy 失敗時仍寫入 Grok,並把失敗記進 `last_run.log` / `status.json`。和 PR #11 只會在本檔衝突(兩邊都保留)。
+
 ### 2026-12-27 · Claude Code(首頁第二次改版,經使用者同意上線)
 - 做了什麼:使用者用三輪版面測試(私人頁面,範例資料)選出首頁版面,做進網站。AI 額度移到最上面排成一排;急的「等你」放大(最多 3 件);卡住自己一塊;AI 在做寫「做到哪」(任務表的一句回報,沒寫就顯示無資料)。很久沒動、每個案子、還沒到日子收在最下面。「各家 AI」卡片拿掉,併進 AI 在做(手上沒事的 AI 列在最後一行)。
 - 為什麼 / 重要決定:使用者的介面喜好寫在 `CLAUDE.md`「專案是什麼」,之後改介面先看那段。全站配色改藍、沒選過主題時預設暗色;選「跟隨系統」現在會存成 `system`(以前是不存)。

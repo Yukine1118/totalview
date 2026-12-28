@@ -31,7 +31,7 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
    - `/api/ingest` 不靠 GitHub 登入,只認環境變數 `INGEST_TOKEN`。沒設定就回 503,不寫入。比對是常數時間。回應不含庫裡的資料。
    - 伺服器端讀「給人看的資料」前仍用 `getAllowedSession()` 檢查一次。
    - 新增頁面 / API 時,把路徑加進 `tests/e2e/auth.spec.ts` 的清單。`/api/ingest` 改測 `tests/e2e/ingest.spec.ts`,相近路徑仍留在登入清單。
-3. 網站以唯讀為主。寫入都進同一套版本歷史(可還原):登入後貼 JSON,或用 token `POST /api/ingest`(本機腳本用 `INGEST_TOKEN`;試算表 Apps Script 用只能寫任務表的 `TASKS_INGEST_TOKEN`)。先驗證,不合法就不寫。**不做任何下單或交易功能。**
+3. 網站以唯讀為主。寫入都進同一套版本歷史(可還原):登入後貼 JSON,或用 token `POST /api/ingest`(本機腳本用 `INGEST_TOKEN`;試算表 Apps Script 用只能寫任務表的 `TASKS_INGEST_TOKEN`;Claude 額度排程用只能寫額度的 `USAGE_INGEST_TOKEN`)。先驗證,不合法就不寫。**不做任何下單或交易功能。**
 4. **不存放任何有交易或提款權限的 key。** secret 只放 `.env.local` / Vercel 環境變數。`SUPABASE_SERVICE_ROLE_KEY` 只在伺服器端用,禁止 `NEXT_PUBLIC_` 前綴。commit 前跑 `npm run check:secrets`。
 5. **不編造數據。** 沒資料顯示「無資料」;範例資料一律標示 **DEMO**。匯率沒有來源就不換算。
 6. 每個數字旁顯示「資料時間」;超過預期更新時間用顏色警示「資料過期」(設定在 `src/config/freshness.ts`,第 2 階段建立)。
@@ -74,6 +74,7 @@ v2 保留 v1 的資訊與風格:**單欄(最寬 980px)、卡片(圓角 10px)、�
   `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` 由使用者在 Vercel 後台自行填入(不經過對話)。
   `SUPABASE_URL`(plain)、`SUPABASE_SERVICE_ROLE_KEY`(使用者填,sensitive)、`GITHUB_READ_TOKEN`(選填,使用者填;fine-grained 唯讀)、
   `INGEST_TOKEN`(sensitive,自動匯入用;沒設定則 `/api/ingest` 回 503)。設完要重新部署。
+  `USAGE_INGEST_TOKEN`(sensitive,額度專用:只能寫 `ai_usage`;給 Claude 額度雲端排程用,見 `docs/claude-usage.md`)。
   `TASKS_INGEST_TOKEN`(sensitive,任務專用:只能寫 `tasks`,送其他資料回 403;給試算表的 Apps Script 用;已設定,Production)。
 - Vercel 函式區域固定 `hnd1`(東京,`vercel.json`),和資料庫同區。
 - GitHub OAuth App callback:`https://ai-war-room-gamma.vercel.app/api/auth/callback/github`
@@ -112,6 +113,7 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
   正式環境(`VERCEL`)或有 token 時讀真實資料,否則 DEMO;讀取失敗顯示原因 + 無資料
 - `src/app/import/` 匯入頁、server actions(`actions.ts`)、歷史版本與還原、`instructions/`(產生 bot 指令)、`usage/`(手動更新 AI 用量)
 - `src/lib/usage/` AI 用量 adapter 與手動表單 → JSON(`manualReport.ts`)
+- `scripts/claude-usage/` Claude 額度回報(給雲端排程)
 - `scripts/check-secrets.mjs` key 掃描
 - `scripts/aiwr-upload/` 本機上傳腳本(設定範例 `config.example.json`,說明 `README.md`)。`lib/agyUsage.ts` 把 `agy usage --json` 轉成 Antigravity;設定類型 `ai_usage` 讀本機 JSON。真正的設定、水位、`usage/` 輸出不要 commit
 - `src/app/api/ingest/route.ts` 寫入端點;`src/lib/ingest/` 驗證、常數時間比對、冪等、任務專用 token 範圍檢查
@@ -134,7 +136,8 @@ E2E 測試用 `tests/e2e/helpers.ts` 的 `loginAs()` 以測試密鑰產生 sessi
 
 ## AI 用量(2026-11 初查,2026-12-03 更新)
 - 每個服務一個 adapter:`src/lib/usage/adapters/*.ts`,登記在 `src/lib/usage/index.ts`(`USAGE_ADAPTERS`)。順序:Claude Pro、Gemini Pro、Antigravity、Grok Premium、Google AI Studio。
-- Claude Pro、Gemini Pro、Google AI Studio 是 **manual**(讀最新一筆匯入的 `ai_usage`)。Gemini App 和 Antigravity CLI **不是同一個額度池**。
+- Claude Pro 是 **auto**:`scripts/claude-usage` 讀 Claude Code 回應附帶的額度,由雲端排程送出(`docs/claude-usage.md`)。格式沒有正式文件,變了就報錯不送。
+- Gemini Pro、Google AI Studio 是 **manual**(讀最新一筆匯入的 `ai_usage`)。Gemini App 和 Antigravity CLI **不是同一個額度池**。
 - Antigravity 是 **auto**:本機 `agy usage --json` → `scripts/aiwr-upload/lib/agyUsage.ts` 轉成一筆(週額度 + 可選 `used_pct_5h` / `reset_at_5h`)。1970/epoch 的 reset 不寫。3p 桶不另開卡片。網站自己不呼叫 CLI。
 - Grok Premium 完整額度沒有公開 API,仍是手動。Bot 用掉的部分可匯入,`source: "auto"`,`note` 註明只含 Bot。schema 原本就允許 `source: "auto"`,沒有為這個改欄位。
 - 手動更新:`/import/usage` 表單 → 產生 aiwr/v1 JSON(bot `manual`)→ 走同一條匯入流程(有歷史版本、可還原)。Antigravity 手動儲存只寫週額度。

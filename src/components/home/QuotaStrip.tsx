@@ -6,6 +6,9 @@ const round = (n: number) => Math.round(Math.max(0, Math.min(100, n)) * 10) / 10
 /** 手機一格很窄,拿掉方案名稱(完整名稱在 /import/usage) */
 const short = (s: string) => s.replace(/ (Pro|Premium)$/, "");
 
+/** 5 小時的額度重置過後,之前讀到的數字就不對了 */
+const resetPassed = (iso: string | null | undefined, now: Date) => !!iso && new Date(iso).getTime() <= now.getTime();
+
 const AGO = { fresh: "text-muted", warn: "text-warn", stale: "text-stale", none: "text-muted" } as const;
 
 /**
@@ -17,7 +20,7 @@ export function QuotaStrip({ items, now }: { items: AiUsage[]; now: Date }) {
   const rows = items.map((u) => ({ u, fresh: evaluateFreshness(u.asOf, FRESHNESS.aiUsage[u.source], now) }));
   const known = rows.filter((r) => r.u.usedPct != null && r.fresh.asOf);
   const none = rows.filter((r) => !known.includes(r));
-  const buckets = known.filter((r) => r.u.usedPct5h != null && r.fresh.state !== "stale");
+  const buckets = known.filter((r) => r.u.usedPct5h != null && r.fresh.state !== "stale" && !resetPassed(r.u.resetAt5h, now));
 
   return (
     <div className="rounded-[10px] border border-border bg-card px-3.5 py-3" data-testid="quota">

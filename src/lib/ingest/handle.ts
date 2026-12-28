@@ -9,9 +9,10 @@ import { bearerToken, tokenEquals } from "./token";
  *
  * 順序:
  * 1. 不是 POST → 405(即使 token 沒設定也一樣,GET 不寫入)
- * 2. INGEST_TOKEN 與 TASKS_INGEST_TOKEN 都沒設定 → 503,完全不寫
- * 3. 沒帶或帶錯 Bearer token → 401(常數時間比較;兩把都比,不因第一把對了就提早返回)
+ * 2. 三把 token 都沒設定 → 503,完全不寫
+ * 3. 沒帶或帶錯 Bearer token → 401(常數時間比較;每把都比,不因第一把對了就提早返回)
  *    TASKS_INGEST_TOKEN 是「任務專用」:只能寫任務表(tasks),送其他資料 → 403,整批不寫
+ *    USAGE_INGEST_TOKEN 是「額度專用」:只能寫 ai_usage,規則相同
  * 4. 本文太長 → 413,不解析、不寫
  * 5. 格式不對 → 400,附行號,不寫
  * 6. 資料庫沒設定,或 migration 還沒套用 → 503,不寫
@@ -34,6 +35,8 @@ export type IngestEnv = {
   INGEST_TOKEN?: string;
   /** 只能寫任務表(放在 Google 試算表的 Apps Script);外洩也動不到持股 */
   TASKS_INGEST_TOKEN?: string;
+  /** 只能寫 AI 額度(雲端排程用) */
+  USAGE_INGEST_TOKEN?: string;
 };
 
 export type IngestDeps = {
@@ -49,6 +52,12 @@ export type IngestResult = {
   /** 這次實際新增的 bot 數。不是 200 時為 0。 */
   written: number;
 };
+
+/** 專用 token 只能寫一種資料 */
+const SCOPES = {
+  tasks: "這把 token 只能送任務表(tasks),不能送其他資料",
+  ai_usage: "這把 token 只能送 AI 額度(ai_usage),不能送其他資料",
+} as const;
 
 const HEADERS = { "cache-control": "no-store", allow: "POST" };
 
@@ -69,15 +78,17 @@ export async function handleIngest(req: IngestRequest, env: IngestEnv, deps: Ing
 
   const full = env.INGEST_TOKEN?.trim() ?? "";
   const tasksOnly = env.TASKS_INGEST_TOKEN?.trim() ?? "";
-  if (!full && !tasksOnly) return result(503, { error: "unavailable" });
+  const usageOnly = env.USAGE_INGEST_TOKEN?.trim() ?? "";
+  if (!full && !tasksOnly && !usageOnly) return result(503, { error: "unavailable" });
 
   const provided = bearerToken(req.authorization);
   if (!provided) return result(401, { error: "unauthorized" });
-  // 兩把都比完再決定,花的時間不會透露是哪一把對
+  // 每把都比完再決定,花的時間不會透露是哪一把對
   const isFull = full ? tokenEquals(provided, full) : false;
   const isTasks = tasksOnly ? tokenEquals(provided, tasksOnly) : false;
-  if (!isFull && !isTasks) return result(401, { error: "unauthorized" });
-  const scope: "all" | "tasks" = isFull ? "all" : "tasks";
+  const isUsage = usageOnly ? tokenEquals(provided, usageOnly) : false;
+  if (!isFull && !isTasks && !isUsage) return result(401, { error: "unauthorized" });
+  const scope = isFull ? null : isTasks ? "tasks" : "ai_usage";
 
   if (contentTooLarge(req.contentLengthHeader, req.body)) return result(413, { error: "too_large" });
 
@@ -99,8 +110,8 @@ export async function handleIngest(req: IngestRequest, env: IngestEnv, deps: Ing
     });
   }
 
-  if (scope === "tasks" && parsed.blocks.some((b) => b.items.some((it) => it.kind !== "tasks"))) {
-    return result(403, { error: "forbidden_scope", global: ["這把 token 只能送任務表(tasks),不能送其他資料"] });
+  if (scope && parsed.blocks.some((b) => b.items.some((it) => it.kind !== scope))) {
+    return result(403, { error: "forbidden_scope", global: [SCOPES[scope]] });
   }
 
   if (!deps.dbConfigured()) return result(503, { error: "unavailable" });

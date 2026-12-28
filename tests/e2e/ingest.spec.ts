@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { E2E_INGEST_TOKEN } from "../../playwright.config";
+import { E2E_INGEST_TOKEN, E2E_USAGE_TOKEN } from "../../playwright.config";
 
 test.describe("POST /api/ingest", () => {
   test.beforeEach(({}, testInfo) => {
@@ -70,6 +70,22 @@ test.describe("POST /api/ingest", () => {
     const body = await res.json();
     expect(body).toEqual({ error: "unavailable" });
     expect(JSON.stringify(body)).not.toContain(marker);
+  });
+
+  test("額度專用 token:送其他資料 403,不能打開其他 API", async ({ request }) => {
+    const headers = { authorization: `Bearer ${E2E_USAGE_TOKEN}` };
+    const res = await request.post("/api/ingest", {
+      headers,
+      data: {
+        schema: "aiwr/v1",
+        bot: "e2e",
+        generated_at: "2026-11-20T00:00:00Z",
+        summary: { text: "nope", as_of: "2026-11-20T00:00:00Z" },
+      },
+    });
+    expect(res.status()).toBe(403);
+    expect((await res.json()).error).toBe("forbidden_scope");
+    expect((await request.get("/api/me", { headers, maxRedirects: 0 })).status()).toBe(401);
   });
 
   test("沒設定 INGEST_TOKEN 時 POST 回 503,不接受寫入", async ({ request }) => {
