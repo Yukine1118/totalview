@@ -6,6 +6,8 @@
  * - gemini-5h → used_pct_5h / reset_at_5h
  * - 已用 % = (1 - remaining_fraction) × 100,先夾在 0–100,再四捨五入到整數
  * - reset_time 若是 1970 年或 unix epoch(含更早),代表這個桶還沒用過,不寫重置時間
+ * - 桶完全沒用過(remaining_fraction ≥ 1)時,agy 會省略 reset_time(2026-12-28 查明),同樣不寫重置時間;
+ *   用過卻沒有 reset_time 仍算錯誤
  * - 3p 桶(Claude and GPT models)不另開卡片;換算後已用 > 0 才寫進 note
  */
 
@@ -72,6 +74,8 @@ function readBucket(
   if (typeof raw.remaining_fraction !== "number" || !Number.isFinite(raw.remaining_fraction)) {
     return { ok: false, error: `${id} 缺少 remaining_fraction` };
   }
+  const unusedWithoutReset = raw.remaining_fraction >= 1 && raw.reset_time == null;
+  if (unusedWithoutReset) return { ok: true, reading: { usedPct: 0 } };
   const reset = readReset(raw.reset_time, id);
   if (!reset.ok) return reset;
   return { ok: true, reading: { usedPct: fractionToUsedPct(raw.remaining_fraction), reset: reset.reset } };

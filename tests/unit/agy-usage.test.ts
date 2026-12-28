@@ -64,6 +64,24 @@ describe("agy usage --json → Antigravity", () => {
     expect(parsed.item).not.toHaveProperty("reset_at_5h");
   });
 
+  it("完全沒用過的桶沒有 reset_time 也可以;用過卻沒有就失敗", () => {
+    type Bucket = { remaining_fraction: number; reset_time?: string | null };
+    const raw = agyDemo();
+    const [gemini, third] = raw.command.data.groups.map((g) => g.buckets as Bucket[]);
+    delete third[0].reset_time;
+    delete third[1].reset_time;
+    gemini[1].reset_time = null;
+    const parsed = parseAgyUsage(raw, now);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.item).toMatchObject({ used_pct: 20, reset_at: "2026-12-08T13:39:46Z", used_pct_5h: 0 });
+    expect(parsed.item).not.toHaveProperty("reset_at_5h");
+    expect(parsed.item).not.toHaveProperty("note");
+
+    third[0].remaining_fraction = 0.99;
+    expect(parseAgyUsage(raw, now)).toEqual({ ok: false, error: "3p-weekly 的 reset_time 不是文字" });
+  });
+
   it("3p 真的有用到才寫進 note,仍然只有一筆 Antigravity", () => {
     const raw = agyDemo();
     raw.command.data.groups[1].buckets[0].remaining_fraction = 0.5;
