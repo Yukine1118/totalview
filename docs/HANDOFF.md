@@ -7,7 +7,7 @@
 - 網站:https://ai-war-room-gamma.vercel.app(GitHub 登入,只限 Yukine1118)
 - 已完成:總覽、真實/模擬部位、貼 JSON 匯入 + 歷史還原、GitHub 工作進度、AI 用量手動更新、產生 bot 指令、
   自動匯入 `POST /api/ingest` + 本機上傳腳本 `scripts/aiwr-upload`。
-- AI 用量:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
+- AI 用量:Claude Pro 改由雲端排程自動回報(程式已上線,排程還沒開,見 `docs/claude-usage.md`);Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
 - 首頁(額度 → 等你 → 卡住 → AI 在做)已上線;任務表由試算表 Apps Script 每小時同步。
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
@@ -17,13 +17,13 @@
 
 ## 紀錄
 
-### 2026-12-28 · Claude Code(分支 `feat/claude-usage-auto`,未合併、未上線)
+### 2026-12-28 · Claude Code(Claude 額度自動回報,經使用者同意合併上線;排程還沒開)
 - 做了什麼(兩個 commit):
   - Claude Pro 額度自動回報:`scripts/claude-usage` 用 `claude -p` 讀回應附帶的額度(`rate_limit_event`),送 `/api/ingest`。新增額度專用 `USAGE_INGEST_TOKEN`(只能寫 `ai_usage`,其他 403)。首頁的 5 小時額度過了重置時間就不顯示。
   - 修 Antigravity / Grok 額度 12/10 起停更:`agy usage --json` 對完全沒用過的桶會省略 `reset_time`,`agyUsage.ts` 因此報錯,箱上合併步驟連 Grok 一起卡住。現在沒用過的桶可以缺 `reset_time`,用過卻缺仍報錯。
 - 為什麼 / 重要決定:額度由程式讀官方數字,不讓 AI 自己估。百分比的格式沒有正式文件,變了就報錯不送。
-- 改了哪些設定:**都還沒做**。上線步驟見 `docs/claude-usage.md`(Vercel 變數、專用雲端環境、Network secret、排程)。沒有 migration。
-- 還沒完成 / 下一步:等使用者同意上線。箱上(網站維護)要做:合併後同步 `scripts/aiwr-upload/lib/agyUsage.ts`;`collect-usage.sh` 改成 agy 失敗時仍寫入 Grok,並把失敗記進 `last_run.log` / `status.json`。和 PR #11 只會在本檔衝突(兩邊都保留)。
+- 改了哪些設定:Vercel `USAGE_INGEST_TOKEN`(Production)已由使用者設定;使用者帳號下已建立專用雲端環境 `totalview`。上線步驟見 `docs/claude-usage.md`。沒有 migration。
+- 還沒完成 / 下一步:Network secret 貼到雲端環境 `totalview` → 手動試送一次 → 使用者同意後建立排程。箱上(網站維護)要做:同步 `scripts/aiwr-upload/lib/agyUsage.ts`;`collect-usage.sh` 改成 agy 失敗時仍寫入 Grok,並把失敗記進 `last_run.log` / `status.json`。和 PR #11 只會在本檔衝突(兩邊都保留)。
 
 ### 2026-12-27 · Claude Code(首頁第二次改版,經使用者同意上線)
 - 做了什麼:使用者用三輪版面測試(私人頁面,範例資料)選出首頁版面,做進網站。AI 額度移到最上面排成一排;急的「等你」放大(最多 3 件);卡住自己一塊;AI 在做寫「做到哪」(任務表的一句回報,沒寫就顯示無資料)。很久沒動、每個案子、還沒到日子收在最下面。「各家 AI」卡片拿掉,併進 AI 在做(手上沒事的 AI 列在最後一行)。
