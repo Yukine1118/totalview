@@ -7,7 +7,7 @@
 - 網站:https://ai-war-room-gamma.vercel.app(GitHub 登入,只限 Yukine1118)
 - 已完成:總覽、真實/模擬部位、貼 JSON 匯入 + 歷史還原、GitHub 工作進度、AI 用量手動更新、產生 bot 指令、
   自動匯入 `POST /api/ingest` + 本機上傳腳本 `scripts/aiwr-upload`。
-- AI 用量:Claude Pro 改由雲端排程自動回報(程式已上線,排程還沒開,見 `docs/claude-usage.md`);Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
+- AI 用量:Claude Pro 由雲端排程每天 11:41(台北)自動回報(見 `docs/claude-usage.md`);Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
 - 首頁(額度 → 等你 → 卡住 → AI 在做)已上線;任務表由試算表 Apps Script 每小時同步。
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
@@ -16,6 +16,12 @@
 - 台股休市日清單(`src/config/freshness.ts` 的 `TW_MARKET_HOLIDAYS`)尚未填。
 
 ## 紀錄
+
+### 2026-12-29 · Claude Code(Claude 額度排程已開)
+- 做了什麼:使用者貼好 Network secret 後手動試送成功;經使用者同意建立雲端排程「Claude 額度每日回報」(每天 11:41 台北、Haiku、環境 `totalview`),並試跑一次成功,資料庫已收到。
+- 為什麼 / 重要決定:使用者選每天一次(不是兩次);過期門檻 26 小時,一次夠用。排程不會自動帶 repo,所以每次先下載公開的預設分支再執行。
+- 改了哪些設定:使用者帳號的雲端排程與環境 `totalview`(都不在 repo)。沒有 migration。
+- 還沒完成 / 下一步:無。Antigravity、Grok 已在 2026-12-29 恢復自動更新;Gemini Pro 仍要手動。
 
 ### 2026-12-28 · Claude Code(Claude 額度自動回報,經使用者同意合併上線;排程還沒開)
 - 做了什麼(兩個 commit):
