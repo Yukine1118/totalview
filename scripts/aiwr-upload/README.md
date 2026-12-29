@@ -184,7 +184,7 @@ Frontmatter 可以有巢狀欄位(例如 `sources:` 清單)。只讀 `producer`�
 
 - 已用 % = `(1 - remaining_fraction) × 100`,先夾在 0–100,再四捨五入到整數。
 - `gemini-weekly` 是卡片主數字(週額度),`gemini-5h` 寫進 `used_pct_5h` / `reset_at_5h`。
-- `reset_time` 若是 1970 或 unix epoch,代表還沒用過,**不寫**重置時間。
+- `reset_time` 若是 1970 或 unix epoch,代表還沒用過,**不寫**重置時間。完全沒用過(`remaining_fraction` 是 1)的桶可以沒有 `reset_time`;用過卻沒有就整份略過。
 - `3p-*`(Claude and GPT models)不另開卡片;只有真的有用掉才寫進 `note`。
 - 缺欄位或群組/bucket 變了,整份檔略過,不猜。
 - 這種原始輸出的 `as_of` 用上傳當下的台北時間。已經是 `ai_usage` 的檔案則用檔案裡的 `as_of`,不用現在時間。

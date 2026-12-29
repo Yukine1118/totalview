@@ -7,24 +7,21 @@ const LABEL: Record<Theme, string> = { system: "跟隨系統", light: "亮色", 
 const NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("system");
+  const [theme, setTheme] = useState<Theme>("dark");
 
   useEffect(() => {
     try {
       const t = localStorage.getItem("theme");
-      if (t === "light" || t === "dark") setTheme(t);
+      if (t === "light" || t === "system") setTheme(t);
     } catch {}
   }, []);
 
   function cycle() {
     const next = NEXT[theme];
     setTheme(next);
-    const root = document.documentElement;
-    if (next === "system") delete root.dataset.theme;
-    else root.dataset.theme = next;
+    document.documentElement.dataset.theme = next;
     try {
-      if (next === "system") localStorage.removeItem("theme");
-      else localStorage.setItem("theme", next);
+      localStorage.setItem("theme", next);
     } catch {}
   }
 

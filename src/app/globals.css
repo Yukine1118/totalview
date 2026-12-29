@@ -1,69 +1,82 @@
 @import "tailwindcss";
 
 /*
- * 亮暗主題:配色沿用 v1(ai-war-room-v1.html)。
- * 顏色都定義成變數;data-theme 由使用者切換,未選時跟隨系統。
+ * 亮暗主題:藍色系(2026-12-27 使用者選定;原本是 v1 的青綠),狀態色 ok/warn/stop 沿用 v1。
+ * 顏色都定義成變數;預設暗色,data-theme 由使用者切換,選「跟隨系統」是 data-theme="system"(照系統的亮暗)。
  * 對照 v1:ink→fg、mute→muted、line→border、good→ok、bad→stop。
  */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --bg: #f4f5f2;
+  --bg: #f2f5fb;
   --card: #ffffff;
-  --fg: #1b2320;
-  --muted: #66706b;
-  --border: #dfe3de;
-  --track: #e6e9e4;
-  --accent: #0f766e;
+  --fg: #141c2e;
+  --muted: #55617a;
+  --border: #d5dcea;
+  --track: #e2e8f3;
+  --accent: #1d4ed8;
   --on-accent: #ffffff;
   --ok: #15803d;
   --warn: #b45309;
   --stop: #b91c1c;
   --stale: #b91c1c;
-  --none: #9aa39e;
+  --none: #8b96ab;
   /* 模擬頁專用色(紫色,刻意避開 ok/warn/stop 的綠黃紅,不會和狀態色混淆) */
   --paper: #6d28d9;
   --paper-bg: #f3f0fa;
+  /* 首頁「等你」與 AI 標籤的底色(沿用作戰室首頁草圖) */
+  --you-bg: #fdf1df;
+  --you-line: #efd9b6;
+  --on-warn: #ffffff;
+  --soft: #dbe6fd;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #121715;
-    --card: #1a211e;
-    --fg: #e8ece9;
-    --muted: #93a09a;
-    --border: #2b3531;
-    --track: #2b3531;
-    --accent: #2dd4bf;
-    --on-accent: #06201c;
+    --bg: #0f1420;
+    --card: #182032;
+    --fg: #e6ebf6;
+    --muted: #9aa7c0;
+    --border: #2b3650;
+    --track: #27324a;
+    --accent: #8ab4ff;
+    --on-accent: #0b1430;
     --ok: #4ade80;
     --warn: #fbbf24;
     --stop: #f87171;
     --stale: #f87171;
-    --none: #6b7570;
+    --none: #6b7690;
     --paper: #a78bfa;
     --paper-bg: #17151f;
+    --you-bg: #2e2512;
+    --you-line: #4a3c1c;
+    --on-warn: #2a1a00;
+    --soft: #1c2d52;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #121715;
-  --card: #1a211e;
-  --fg: #e8ece9;
-  --muted: #93a09a;
-  --border: #2b3531;
-  --track: #2b3531;
-  --accent: #2dd4bf;
-  --on-accent: #06201c;
+  --bg: #0f1420;
+  --card: #182032;
+  --fg: #e6ebf6;
+  --muted: #9aa7c0;
+  --border: #2b3650;
+  --track: #27324a;
+  --accent: #8ab4ff;
+  --on-accent: #0b1430;
   --ok: #4ade80;
   --warn: #fbbf24;
   --stop: #f87171;
   --stale: #f87171;
-  --none: #6b7570;
+  --none: #6b7690;
   --paper: #a78bfa;
   --paper-bg: #17151f;
+  --you-bg: #2e2512;
+  --you-line: #4a3c1c;
+  --on-warn: #2a1a00;
+  --soft: #1c2d52;
   color-scheme: dark;
 }
 
@@ -83,6 +96,10 @@
   --color-none: var(--none);
   --color-paper: var(--paper);
   --color-paper-bg: var(--paper-bg);
+  --color-you-bg: var(--you-bg);
+  --color-you-line: var(--you-line);
+  --color-on-warn: var(--on-warn);
+  --color-soft: var(--soft);
   --font-sans: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }

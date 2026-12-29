@@ -15,6 +15,7 @@ export const TEST_ENV = {
 
 /** 只有 3100 有這個假 token。3101 故意不設定,用來鎖「沒 token 就 503」。 */
 export const E2E_INGEST_TOKEN = "e2e-ingest-token-not-real";
+export const E2E_USAGE_TOKEN = "e2e-usage-token-not-real";
 
 const executablePath = process.env.PW_CHROMIUM_PATH || "/opt/pw-browsers/chromium";
 
@@ -35,7 +36,7 @@ export default defineConfig({
       command: "npm run start -- -p 3100",
       url: "http://localhost:3100/login",
       reuseExistingServer: false,
-      env: { ...TEST_ENV, INGEST_TOKEN: E2E_INGEST_TOKEN },
+      env: { ...TEST_ENV, INGEST_TOKEN: E2E_INGEST_TOKEN, USAGE_INGEST_TOKEN: E2E_USAGE_TOKEN },
       timeout: 120_000,
     },
     {

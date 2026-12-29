@@ -12,15 +12,16 @@ describe("usage adapters", () => {
       "Grok Premium",
       "Google AI Studio",
     ]);
-    expect(USAGE_ADAPTERS.map((a) => a.mode)).toEqual(["manual", "manual", "auto", "manual", "manual"]);
+    expect(USAGE_ADAPTERS.map((a) => a.mode)).toEqual(["auto", "manual", "auto", "manual", "manual"]);
     expect(USAGE_ADAPTERS.every((a) => a.whereToCheck.length > 0)).toBe(true);
   });
 
-  it("沒有匯入過 → 全部無資料(不猜);Antigravity 仍標自動", async () => {
+  it("沒有匯入過 → 全部無資料(不猜);Claude 與 Antigravity 仍標自動", async () => {
     const u = await readAllUsage([], new Date());
     expect(u.every((x) => x.usedPct === null && x.asOf === null)).toBe(true);
     expect(u.find((x) => x.service === "Antigravity")?.source).toBe("auto");
-    expect(u.find((x) => x.service === "Claude Pro")?.source).toBe("manual");
+    expect(u.find((x) => x.service === "Claude Pro")?.source).toBe("auto");
+    expect(u.find((x) => x.service === "Gemini Pro")?.source).toBe("manual");
   });
 
   it("舊的 ai_usage 沒有 5 小時欄位仍可匯入;Antigravity 與 Grok auto 可帶新欄位", async () => {

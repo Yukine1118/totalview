@@ -7,7 +7,8 @@
 - 網站:https://ai-war-room-gamma.vercel.app(GitHub 登入,只限 Yukine1118)
 - 已完成:總覽、真實/模擬部位、貼 JSON 匯入 + 歷史還原、GitHub 工作進度、AI 用量手動更新、產生 bot 指令、
   自動匯入 `POST /api/ingest` + 本機上傳腳本 `scripts/aiwr-upload`。
-- AI 用量:Claude Pro、Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
+- AI 用量:Claude Pro 由雲端排程每天 11:41(台北)自動回報(見 `docs/claude-usage.md`);Gemini Pro、Google AI Studio 手動;Antigravity 由本機 `agy usage --json` 自動上傳(和 Gemini App 不同池);Grok Premium 完整額度手動,Bot 部分可 `source: auto`。自動過期門檻 26 小時,手動 24 小時。收集程式不在這個 repo。
+- 首頁(額度 → 等你 → 卡住 → AI 在做)已上線;任務表由試算表 Apps Script 每小時同步。
 - 待辦清單:見 `CLAUDE.md` 的「待辦」。
 
 ## 待使用者決定的問題
@@ -16,6 +17,46 @@
 
 ## 紀錄
 
+### 2026-12-29 · Claude(Duet 任務,PR #11 審查修正,未合併)
+- 做了什麼:依 agy 2026-12-28 審查修正(只動上傳腳本、測試、文件):
+  - 第 1 條:前面的預設標題表頭不符時,會繼續試後面的預設標題,都不行才報錯。
+  - 第 2 條:「持股體檢」改用嚴格比對,只看標題正下方的表格;模擬、昨日、摘要這類標題不算。
+  - 第 3、4 條:沒有可送資料時的結束碼跟著失敗狀態;跳脫的半形括號、全形數字也對得到。
+  - 第 7 條:補 4 種邊界測試。第 8 條:併入正式分支,解開本檔衝突。
+- 沒做:第 5 條(全部失敗時的訊息格式)、第 6 條(既有的 4 處錯誤訊息會帶代號)是可選項,留給下一次。
+- 改了哪些設定:沒有環境變數或 migration。
+- 還沒完成 / 下一步:請 agy 複審;使用者同意才合併。箱上要同步的檔案仍是 `scripts/aiwr-upload/lib/` 的 `config.ts`、`frontmatter.ts`、`map.ts`、`run.ts`(加上 12-28 那筆的 `agyUsage.ts`)。
+
+### 2026-12-29 · Claude Code(Claude 額度排程已開)
+- 做了什麼:使用者貼好 Network secret 後手動試送成功;經使用者同意建立雲端排程「Claude 額度每日回報」(每天 11:41 台北、Haiku、環境 `totalview`),並試跑一次成功,資料庫已收到。
+- 為什麼 / 重要決定:使用者選每天一次(不是兩次);過期門檻 26 小時,一次夠用。排程不會自動帶 repo,所以每次先下載公開的預設分支再執行。
+- 改了哪些設定:使用者帳號的雲端排程與環境 `totalview`(都不在 repo)。沒有 migration。
+- 還沒完成 / 下一步:無。Antigravity、Grok 已在 2026-12-29 恢復自動更新;Gemini Pro 仍要手動。
+
+### 2026-12-28 · Claude Code(Claude 額度自動回報,經使用者同意合併上線;排程還沒開)
+- 做了什麼(兩個 commit):
+  - Claude Pro 額度自動回報:`scripts/claude-usage` 用 `claude -p` 讀回應附帶的額度(`rate_limit_event`),送 `/api/ingest`。新增額度專用 `USAGE_INGEST_TOKEN`(只能寫 `ai_usage`,其他 403)。首頁的 5 小時額度過了重置時間就不顯示。
+  - 修 Antigravity / Grok 額度 12/10 起停更:`agy usage --json` 對完全沒用過的桶會省略 `reset_time`,`agyUsage.ts` 因此報錯,箱上合併步驟連 Grok 一起卡住。現在沒用過的桶可以缺 `reset_time`,用過卻缺仍報錯。
+- 為什麼 / 重要決定:額度由程式讀官方數字,不讓 AI 自己估。百分比的格式沒有正式文件,變了就報錯不送。
+- 改了哪些設定:Vercel `USAGE_INGEST_TOKEN`(Production)已由使用者設定;使用者帳號下已建立專用雲端環境 `totalview`。上線步驟見 `docs/claude-usage.md`。沒有 migration。
+- 還沒完成 / 下一步:Network secret 貼到雲端環境 `totalview` → 手動試送一次 → 使用者同意後建立排程。箱上(網站維護)要做:同步 `scripts/aiwr-upload/lib/agyUsage.ts`;`collect-usage.sh` 改成 agy 失敗時仍寫入 Grok,並把失敗記進 `last_run.log` / `status.json`。和 PR #11 只會在本檔衝突(兩邊都保留)。
+
+### 2026-12-27 · Claude Code(首頁第二次改版,經使用者同意上線)
+- 做了什麼:使用者用三輪版面測試(私人頁面,範例資料)選出首頁版面,做進網站。AI 額度移到最上面排成一排;急的「等你」放大(最多 3 件);卡住自己一塊;AI 在做寫「做到哪」(任務表的一句回報,沒寫就顯示無資料)。很久沒動、每個案子、還沒到日子收在最下面。「各家 AI」卡片拿掉,併進 AI 在做(手上沒事的 AI 列在最後一行)。
+- 為什麼 / 重要決定:使用者的介面喜好寫在 `CLAUDE.md`「專案是什麼」,之後改介面先看那段。全站配色改藍、沒選過主題時預設暗色;選「跟隨系統」現在會存成 `system`(以前是不存)。
+- 改了哪些設定:沒有環境變數或 migration。
+- 還沒完成 / 下一步:使用者用真實資料看過後,再決定要不要微調。要退回就 revert「首頁第二次改版」那個 commit。
+
+### 2026-12-27 · Claude Code(首頁任務版上線完成)
+- 做了什麼:使用者跑 `checkTasks` 摘要正常(44 列、欄位齊全)、Vercel `TASKS_INGEST_TOKEN` 已設定(Production)後,經使用者同意合併 PR #12(squash,`e4473b5`),正式站自動部署成功。使用者執行 `syncTasks` 與 `installHourlyTrigger`;資料庫已收到 bot「任務表」kind `tasks` 一份(44 列,來源 ingest),正式站紀錄無錯誤。
+- 改了哪些設定:正式站上線新首頁;試算表 Apps Script 每小時排程已建立(在使用者的 Google 帳號,不在 repo)。
+- 還沒完成 / 下一步:無。可選:GitHub OAuth App 的預覽 Redirect URI 若有加,可以留著或刪掉;分支 `feat/home-tasks-preview` 可刪。
+
+### 2026-12-27 · Claude Code(上線第 2 步改法)
+- 做了什麼:使用者用終端機產生 token 失敗(Windows 沒有 openssl / 可能用平板),Apps Script 新增 `createTasksToken`:產生 64 字亂碼存進指令碼屬性並印一次,讓使用者貼到 Vercel。`docs/tasks-sync.md` 第 2 步改用它(保留 Mac / PowerShell 指令當替代)。
+- 改了哪些設定:沒有。
+- 還沒完成 / 下一步:使用者貼 Apps Script → `createTasksToken` → 貼 Vercel → 設其他屬性 → `checkTasks` 回報摘要後,合併 PR #12。
+
 ### 2026-12-25 · Claude(Duet 任務,分支 `fix/aiwr-upload-source-isolation`)
 - 做了什麼:用 2026-11-27～12-24 共 7 份盤後主報的雲端副本離線試跑上傳腳本(只 dry-run,沒連正式站),修正兩個問題:
   - 一個來源失敗不再讓整批停下。`buildReports` 每個來源各自處理,失敗的記在 `failures`,其他照送。新結束碼 2 = 部分失敗;1 = 什麼都沒送。真實持股缺現價時持股整段不送,不會用空白現價蓋掉上一版。
@@ -23,6 +64,24 @@
 - 為什麼 / 重要決定:這會取代 12-24 紀錄第 1 項的「整次上傳不送」。持股仍不會送半套,失敗仍會是非 0 結束碼。
 - 改了哪些設定:沒有環境變數或 migration。
 - 還沒完成 / 下一步:等使用者審查 PR。合併後箱上執行副本要同步 `scripts/aiwr-upload/lib/config.ts`、`frontmatter.ts`、`map.ts`、`run.ts`;換之前先確認箱上呼叫上傳的腳本把所有「不是 0」的結束碼都當失敗(不是只看 1),再用箱上真正的檔案 dry-run。雲端副本沒有 frontmatter,和箱上報告不是同一份檔,所以箱上仍要自己試跑一次。
+
+### 2026-12-25 · Claude Code(上線第 1 步)
+- 做了什麼:經使用者同意,在正式資料庫執行 migration 0004(`aiwr_items_kind_check` 加入 `tasks`),查詢確認已生效;安全建議只有原本刻意的 RLS INFO。
+- 改了哪些設定:正式資料庫 kind 允許清單多了 `tasks`。舊版正式站程式會忽略這種資料,畫面不變。
+- 還沒完成 / 下一步:使用者做第 2 步(Vercel 加 `TASKS_INGEST_TOKEN`)與第 3 步(試算表貼 Apps Script、跑 `checkTasks`),回報後再合併 PR #12(使用者已同意這個順序)。
+
+### 2026-12-25 · Claude Code(分支 `feat/home-tasks-preview`,上線準備,未執行任何上線步驟)
+- 做了什麼:使用者確認版面後,備妥 PR #12 的上線。`docs/tasks-sync.md` 改成依序的上線流程(誰做、做完怎麼確認、怎麼退回)。Apps Script 新增 `checkTasks`:讀真實任務表、只印數字與編號的摘要,不送出、不需要 token。
+- 查到的事:預覽網址有 Vercel 登入保護(ssoProtection: all_except_custom_domains),Apps Script 送不進預覽,所以不做「送到預覽試跑」,改用 `checkTasks`。正式資料庫目前的 kind 檢查叫 `aiwr_items_kind_check`,現有資料都在允許清單內,migration 0004 可以直接套用(只讀查詢確認,未執行)。PR #12 可乾淨合併、Vercel 檢查通過,基底分支沒有新 commit。
+- 改了哪些設定:沒有。migration 0004、Vercel `TASKS_INGEST_TOKEN`、Apps Script、合併 PR 都等使用者同意。
+- 還沒完成 / 下一步:等使用者一次回覆要不要執行上線步驟(見 `docs/tasks-sync.md`「上線流程」)。
+
+### 2026-12-25 · Claude Code(分支 `feat/home-tasks-preview`,草稿 PR,未合併)
+- 做了什麼:把「作戰室首頁草圖」做進首頁。最上面「等你」(任務表 + 開放中的 GitHub PR,高優先先列)、還沒到日子、每個案子(可篩選、點開看細項)、各家 AI、卡住或很久沒動;最下面縮小版 AI 額度(過期寫「舊資料」不顯示數字)。bot 停住才在首頁提醒;bot 閉環移到 `/portfolio/paper#bots`(拿掉每天相同的樣本外提醒);完整 AI 額度卡片移到 `/import/usage`;commit / issues 清單拿掉。
+- 資料來源:比較 4 種做法後選「試算表 Apps Script 有變動才 POST `/api/ingest`(閒置每 20 小時補送)」。新增 `tasks` 資料區塊、任務專用 `TASKS_INGEST_TOKEN`(只能寫 tasks,其他 403)、`scripts/tasks-sync/Code.gs`、`docs/tasks-sync.md`。案子順序、AI 名單、使用者名字放 Apps Script 指令碼屬性,不進 repo。
+- 為什麼 / 重要決定:repo 公開,所以程式、測試、PR 都不含試算表 ID、案子名稱或任務內容;DEMO 全是虛構。正式站沒有任務資料時顯示「無資料」,預覽 / 本機用 DEMO。修正草圖一個小問題:案子只剩「先放著」的事時,原本不會顯示「先放著」。
+- 改了哪些設定:**都還沒做**。上線前要:Supabase 執行 `supabase/migrations/0004_aiwr_tasks_kind.sql`;Vercel 加 `TASKS_INGEST_TOKEN`;試算表貼 Apps Script 並設指令碼屬性、建排程(步驟見 `docs/tasks-sync.md`)。預覽網址要能登入,GitHub OAuth App 要加預覽網址的 Redirect URI(見 PR 說明)。
+- 還沒完成 / 下一步:等使用者看預覽、決定是否合併。草稿 PR #11 未動。
 
 ### 2026-12-24 · Claude Code(分支 `fix/aiwr-batch1-items-1-2-3-4-7`,審查修正,未 push)
 - 做了什麼:依 agy 審查 R1–R6 修正。第 1 項的修正(R1、R2)用 fixup 併回第 1 項的 commit,第 1 項仍只有一個 commit;R3–R6 是另一個「審查修正」commit。

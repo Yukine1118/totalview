@@ -1,10 +1,10 @@
-# AI 用量自動化可行性(2026-11 初查,2026-12-03 更新)
+# AI 用量自動化可行性(2026-11 初查,2026-12-28 更新)
 
 原則:只用官方 API 或可靠來源;不爬網頁、不用登入 cookie、不違反服務條款。拿不到就手動,畫面顯示「手動」標籤與資料時間。讀不到的數字留空,不猜。
 
 | 服務 | 有官方來源可查訂閱額度? | 結論 | 去哪裡看 |
 |---|---|---|---|
-| Claude Pro | 沒有。Anthropic 的 GitHub issue 仍在要求「程式化查詢訂閱用量」的功能 | **手動** | claude.ai → Settings → Usage;Claude Code 輸入 `/usage` |
+| Claude Pro | 沒有查詢 API,但 Claude Code 的回應會附帶額度百分比(`rate_limit_event`,2026-12-28 實測;沒有正式文件) | **自動**(雲端排程,見 `docs/claude-usage.md`) | claude.ai → Settings → Usage;Claude Code 輸入 `/usage` |
 | Gemini Pro(Google AI Pro / Gemini App) | 沒有公開 API | **手動** | Gemini App 內 |
 | Antigravity | 有。官方 CLI `agy usage --json`(2026-12-03 實測) | **自動** | 本機 CLI。和 Gemini App **不是同一個額度池**,不能拿來填 Gemini Pro |
 | Grok Premium / SuperGrok | 完整額度沒有。xAI 官方 FAQ 只說明 Settings → Usage;第三方擴充是自行估算 | **手動**。Bot 用掉的部分可自動上傳 | grok.com / App → Settings → Usage |
@@ -19,7 +19,7 @@
 - `gemini-weekly`(週)→ `used_pct` / `reset_at`,是卡片上的主數字、進度條、重置時間。
 - `gemini-5h`(5 小時)→ 選填欄位 `used_pct_5h` / `reset_at_5h`,卡片第二行。舊的匯入沒有這兩欄,仍然合法。
 
-已用 % = `(1 - remaining_fraction) × 100`,夾在 0–100,四捨五入到整數。`reset_time` 若是 1970 或 unix epoch,代表這個桶還沒用過,不寫成重置時間。
+已用 % = `(1 - remaining_fraction) × 100`,夾在 0–100,四捨五入到整數。`reset_time` 若是 1970 或 unix epoch,代表這個桶還沒用過,不寫成重置時間。完全沒用過的桶,agy 可能直接省略 `reset_time`(2026-12-28 查明),一樣處理。
 
 另一群 **Claude and GPT models**(`3p-weekly`、`3p-5h`)不另開卡片。只有真的有用掉才寫進 `note`。
 

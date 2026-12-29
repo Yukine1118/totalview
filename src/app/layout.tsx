@@ -12,12 +12,12 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-// 在畫面繪製前套用使用者選過的主題,避免閃一下
-const themeScript = `try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}`;
+// 預設暗色(html 上的 data-theme)。在畫面繪製前套用使用者選過的主題,避免閃一下
+const themeScript = `try{var t=localStorage.getItem('theme');if(t==='light'||t==='system')document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="zh-Hant" suppressHydrationWarning>
+    <html lang="zh-Hant" data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {/* 字型沿用 v1:Noto Sans TC(內文)+ JetBrains Mono(數字) */}
