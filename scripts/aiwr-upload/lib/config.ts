@@ -3,11 +3,16 @@ import { dropIssuesAfterTypeError, zodV3Messages } from "@/lib/zodV3Messages";
 import { UploadError } from "./types";
 
 /**
- * 真實持股收盤價表格的預設標題(沒寫 price_table.heading 時依序找,先找到的為準)。
+ * 真實持股收盤價表格的預設標題(沒寫 price_table.heading 時依序找,先找到能用的表格為準)。
  * 股市日報 2026-11-30 起改用新標題;舊標題留著,讀舊報告也對得到。
  * 「持股體檢」是盤後主報完整版的持股表標題,排最後:前兩個都沒有才用。
+ * 它只有四個字,容易誤認,所以用嚴格比對(strict,見 findCloseTable)。
  */
-export const DEFAULT_PRICE_HEADINGS = ["持股六檔（證交所 MI_INDEX）", "持股六檔收盤（證交所）", "持股體檢"] as const;
+export const DEFAULT_PRICE_HEADINGS: readonly { text: string; strict: boolean }[] = [
+  { text: "持股六檔（證交所 MI_INDEX）", strict: false },
+  { text: "持股六檔收盤（證交所）", strict: false },
+  { text: "持股體檢", strict: true },
+];
 
 const columnsSchema = z
   .object({

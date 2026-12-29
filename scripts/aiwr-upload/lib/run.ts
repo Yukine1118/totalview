@@ -72,7 +72,7 @@ export async function runUpload(opts: RunOptions): Promise<number> {
     const doneCode = built.failures.length > 0 ? EXIT_PARTIAL : 0;
     if (built.reports.length === 0) {
       stderr("這次沒有可送出的資料\n");
-      return 0;
+      return doneCode;
     }
     const body = JSON.stringify(built.reports, null, 2);
     const parsed = parseImport(body);

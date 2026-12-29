@@ -797,17 +797,25 @@ function mapTwReal(source: TwRealSource, configDir: string, io: Io): Draft[] {
     const priceTime = dataAsOf ? parseTime(dataAsOf, "tw_close", "Asia/Taipei") : null;
     if (!priceTime) warnings.push(`${source.bot} 的收盤價報告沒有 data_as_of,price_as_of 送 null`);
     // 設定檔有寫標題就只找那一個;沒寫才依序試預設的新、舊標題。
-    const headings: readonly string[] = source.price_table?.heading ? [source.price_table.heading] : DEFAULT_PRICE_HEADINGS;
+    const headings = source.price_table?.heading ? [{ text: source.price_table.heading, strict: false }] : DEFAULT_PRICE_HEADINGS;
     const symbolHeader = source.price_table?.symbol ?? "代號";
     const closeHeader = source.price_table?.close ?? "收盤";
     let table: CloseTable | null = null;
-    for (const heading of headings) {
-      table = findCloseTable(md, heading, symbolHeader, closeHeader);
+    // 某個標題底下的表格欄位不對時先記著,其他標題都試完還是沒有能用的表格才丟。
+    let headerError: UploadError | null = null;
+    for (const { text, strict } of headings) {
+      try {
+        table = findCloseTable(md, text, symbolHeader, closeHeader, { strict });
+      } catch (e) {
+        if (!(e instanceof UploadError)) throw e;
+        headerError ??= e;
+      }
       if (table) break;
     }
+    if (!table && headerError) throw headerError;
     if (!table) {
       throw new UploadError(
-        `${source.bot} 的收盤價報告找不到標題「${headings.join("」或「")}」底下的收盤價表格。這個來源沒有送出;請確認報告標題或設定檔 price_table.heading`,
+        `${source.bot} 的收盤價報告找不到標題「${headings.map((h) => h.text).join("」或「")}」底下的收盤價表格。這個來源沒有送出;請確認報告標題或設定檔 price_table.heading`,
       );
     }
     for (const symbol of table.blank) badClose.set(symbol, "blank");

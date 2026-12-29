@@ -713,6 +713,47 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     expect(errorOf(() => build(realDir(md)))).toContain("收盤價表格找不到欄位「代號」或「收盤」。表頭是:代號、價格");
   });
 
+  it("前面的預設標題表頭不符時,仍會試後面的預設標題;都不行才報第一個表頭錯誤(PR #11 審查 1)", () => {
+    const wrong = (heading: string, column: string) => [`## ${heading}`, "", `| 代號 | ${column} |`, "| --- | --- |", "| 9001 | 99 |", ""].join("\n");
+    expect(lastPrices(realDir(report(wrong(NEW_HEADING, "價格"), table("3) 持股體檢", good))))).toEqual({ "9001": 11.5, "9002": 21 });
+    expect(lastPrices(realDir(report(wrong(NEW_HEADING, "價格"), table(OLD_HEADING, good))))).toEqual({ "9001": 11.5, "9002": 21 });
+    expect(errorOf(() => build(realDir(report(wrong(NEW_HEADING, "價格"), wrong(OLD_HEADING, "現價")))))).toContain("表頭是:代號、價格");
+  });
+
+  it("「持股體檢」不會誤認小標題底下、模擬或昨日的表格(PR #11 審查 2)", () => {
+    const trap = ["| 9001 | 虛構甲 | 99 | 0 |", "| 9002 | 虛構乙 | 99 | 0 |"];
+    // 表格在更深的小標題底下 → 不拿來用,寧可失敗
+    const nested = (heading: string) => report(`# ${heading}`, "", "說明文字", "", table("昨日比較", trap));
+    expect(errorOf(() => build(realDir(nested("持股體檢"))))).toContain("找不到標題");
+    // 名稱相近的標題 → 不拿來用
+    for (const heading of ["模擬持股體檢", "昨日持股體檢", "持股體檢（昨日）", "持股體檢（模擬）", "持股體檢摘要", "3) 上週持股體檢"]) {
+      expect(errorOf(() => build(realDir(report(table(heading, trap)))))).toContain("找不到標題");
+      // 後面有真正的表格時,用真正的那張
+      expect(lastPrices(realDir(report(table(heading, trap), table("3) 持股體檢（收盤依證交所）", good))))).toEqual({ "9001": 11.5, "9002": 21 });
+    }
+    // 正下方有表格、後面還有小標題表格 → 用正下方那張
+    expect(lastPrices(realDir(report("## 3) 持股體檢", "", table("", good).split("\n").slice(2).join("\n"), "### 昨日", "", table("", trap).split("\n").slice(2).join("\n"))))).toEqual({
+      "9001": 11.5,
+      "9002": 21,
+    });
+    // 各種編號、粗體、反斜線寫法都認得
+    for (const heading of ["三、持股體檢", "(3) 持股體檢", "3\\. 持股體檢", "**3\\) 持股體檢**", "３）持股體檢\\(收盤\\)"]) {
+      expect(lastPrices(realDir(report(table(heading, good))))).toEqual({ "9001": 11.5, "9002": 21 });
+    }
+  });
+
+  it("標題裡跳脫的半形括號、全形數字也對得到(PR #11 審查 4)", () => {
+    for (const heading of ["持股六檔\\(證交所 MI\\_INDEX\\)", "持股６檔（證交所 MI_INDEX）"]) {
+      expect(lastPrices(realDir(report(table(heading, good))))).toEqual({ "9001": 11.5, "9002": 21 });
+    }
+  });
+
+  it("設定檔寫了 heading 時,檔數不同也算同一個標題,但仍不找預設標題(PR #11 審查 7-4)", () => {
+    const md = report(table("我的持股七檔", good));
+    expect(lastPrices(realDir(md), { heading: "我的持股六檔" })).toEqual({ "9001": 11.5, "9002": 21 });
+    expect(errorOf(() => build(realDir(report(table(NEW_HEADING, good))), { heading: "我的持股六檔" }))).toContain("找不到標題「我的持股六檔」");
+  });
+
   it("price_table.heading 是空白時設定檔驗證失敗,不會對到第一個標題(審查 R2)", () => {
     const dir = realDir(report("## 無關段落", "", "| 代號 | 收盤 |", "| --- | --- |", "| 9001 | 1 |", "| 9002 | 2 |"));
     expect(errorOf(() => build(dir, { heading: "   " }))).toMatch(/heading/);
@@ -811,10 +852,11 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     return configPath;
   }
 
-  async function upload(configPath: string, dryRun = false) {
+  async function upload(configPath: string, dryRun = false, respond?: () => Response) {
     const bodies: Report[][] = [];
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)) as Report[]);
+      if (respond) return respond();
       return new Response(JSON.stringify({ ok: true, written: 1, skipped: 0 }), { status: 200 });
     }) as typeof fetch;
     let err = "";
@@ -882,6 +924,55 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     expect(out).toBe("");
     expect(existsSync(path.join(dir, "wm.json"))).toBe(false);
     expect(err).toContain("有 1 檔持股沒有現價");
+  });
+
+  it("runUpload:部分來源失敗、接著伺服器 500 或連線失敗時結束碼 1,水位不更新(PR #11 審查 7-1)", async () => {
+    const dir = realDir(missingOne());
+    const configPath = writeFullConfig(dir);
+    const failing: (() => Response)[] = [
+      () => new Response("{}", { status: 500 }),
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ];
+    for (const respond of failing) {
+      const { code, err, bodies } = await upload(configPath, false, respond);
+      expect(code).toBe(1);
+      expect(bodies).toHaveLength(1);
+      expect(err).toContain("失敗:tw_real 真實持股");
+      expect(existsSync(path.join(dir, "wm.json"))).toBe(false);
+    }
+  });
+
+  it("runUpload:一個來源沒有可送的資料、另一個失敗時結束碼 1;都沒有資料也沒失敗時是 0(PR #11 審查 7-2)", async () => {
+    const dir = realDir(missingOne());
+    const configPath = writeFullConfig(dir, (type) => type === "tw_real" || type === "ai_usage");
+    rmSync(path.join(dir, "usage.json"));
+    const { code, err, bodies } = await upload(configPath);
+    expect(code).toBe(1);
+    expect(bodies).toHaveLength(0);
+    expect(err).toContain("有 1 檔持股沒有現價");
+    const usageOnly = writeFullConfig(dir, (type) => type === "ai_usage");
+    rmSync(path.join(dir, "usage.json"));
+    expect((await upload(usageOnly)).code).toBe(0);
+  });
+
+  it("runUpload:同一個 bot 有兩個同類來源,或組出來的內容不符格式時,整次停止、結束碼 1(PR #11 審查 7-3)", async () => {
+    const dir = realDir(fullReport(good));
+    const configPath = writeFullConfig(dir);
+    const base = JSON.parse(readFileSync(configPath, "utf8")) as { sources: { type: string; bot?: string }[] };
+    const run = async (sources: unknown[]) => {
+      writeFileSync(configPath, JSON.stringify({ ...base, sources }));
+      return upload(configPath);
+    };
+    const duplicated = await run([...base.sources, base.sources.find((s) => s.type === "tw_real")]);
+    expect(duplicated.code).toBe(1);
+    expect(duplicated.bodies).toHaveLength(0);
+    expect(duplicated.err).toContain("有兩個來源");
+    const tooLong = await run(base.sources.map((s) => (s.type === "ai_usage" ? { ...s, bot: "長".repeat(500) } : s)));
+    expect(tooLong.code).toBe(1);
+    expect(tooLong.bodies).toHaveLength(0);
+    expect(existsSync(path.join(dir, "wm.json"))).toBe(false);
   });
 
   it("模擬室的檔案缺失時也只影響自己,而且不會只送一半", () => {
