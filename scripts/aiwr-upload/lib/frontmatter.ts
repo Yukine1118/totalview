@@ -84,19 +84,55 @@ function isBlankClose(close: string): boolean {
 }
 
 /**
+ * 比對標題前先統一寫法:檔數(六檔、7檔、７檔)不管幾檔都算同一個標題,全形括號、
+ * Google 文件匯出的反斜線(\_、\(、\))、粗體星號和多餘空白也不影響。
+ * 這樣多買或賣掉一檔、標題變成「持股七檔…」時,仍對得到。
+ */
+function normalizeHeading(text: string): string {
+  return text
+    .replace(/\\([_().*-])/g, "$1")
+    .replace(/\*/g, "")
+    .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+    .replace(/（/g, "(")
+    .replace(/）/g, ")")
+    .replace(/\s+/g, "")
+    .replace(/[一二三四五六七八九十兩\d]+檔/g, "N檔");
+}
+
+/**
+ * 嚴格比對(給字很少的預設標題用):去掉前面的編號(3)、3.、三、)後,要以指定文字開頭,
+ * 後面只能是結尾或括號說明。「模擬持股體檢」「持股體檢（昨日）」「持股體檢摘要」都不算。
+ */
+function matchesStrictly(title: string, wanted: string): boolean {
+  const text = title.replace(/^(?:\(?[\d一二三四五六七八九十]+[).、．:：])+/, "");
+  if (!text.startsWith(wanted)) return false;
+  const rest = text.slice(wanted.length);
+  return rest === "" || (rest.startsWith("(") && !/模擬|昨|前一|上週|上周/.test(rest));
+}
+
+/**
  * 從某個標題底下的 markdown 表格讀收盤價。
- * 標題(完全相同或包含)、代號欄、收盤欄都由呼叫端指定。表格裡多出來的欄(漲跌)不送。
+ * 標題(完全相同或包含,檔數不同也算)、代號欄、收盤欄都由呼叫端指定。表格裡多出來的欄(漲跌)不送。
  * 只有在對到的標題底下真的有「含代號欄和收盤欄」的表格才算找到;
  * 對到的標題底下沒有這種表格,就繼續往後找下一個對得到的標題。
  * 都找不到回 null,讓呼叫端分得出「沒有這段」和「這段沒有資料」(改試下一個標題或報錯)。
  * 對到標題、底下也有表格,但表格都缺代號欄或收盤欄 → 丟錯並列出表頭,方便改設定。
+ * strict:標題用嚴格比對,而且只看標題正下方的表格,不看更深的小標題底下(那裡可能是比較表或模擬表)。
  */
-export function findCloseTable(md: string, heading: string, symbolHeader: string, closeHeader: string): CloseTable | null {
+export function findCloseTable(
+  md: string,
+  heading: string,
+  symbolHeader: string,
+  closeHeader: string,
+  { strict = false }: { strict?: boolean } = {},
+): CloseTable | null {
   const lines = md.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").split("\n");
-  const wanted = heading.trim();
+  const wanted = normalizeHeading(heading);
   // 空白標題「包含」在任何標題裡,不能拿來找。
   if (!wanted) return null;
   let inSection = false;
+  /** 嚴格比對時,已經進到段落裡的小標題底下:這裡的表格不算。 */
+  let inSubsection = false;
   let level = 0;
   /** 目前這個表格的表頭;null 表示不在表格裡。 */
   let headers: string[] | null = null;
@@ -112,14 +148,18 @@ export function findCloseTable(md: string, heading: string, symbolHeader: string
       if (usable()) return { rows, blank };
       headers = null;
       // 段落裡的小標題:段落還沒結束,繼續在這段找表格。
-      if (inSection && headingMatch[1].length > level) continue;
+      if (inSection && headingMatch[1].length > level) {
+        inSubsection = true;
+        continue;
+      }
       // 段落結束(或還沒進段落):看這個標題是不是要找的。
-      const text = headingMatch[2].trim();
-      inSection = text === wanted || text.includes(wanted);
+      const title = normalizeHeading(headingMatch[2]);
+      inSection = strict ? matchesStrictly(title, wanted) : title.includes(wanted);
+      inSubsection = false;
       level = headingMatch[1].length;
       continue;
     }
-    if (!inSection) continue;
+    if (!inSection || (strict && inSubsection)) continue;
     if (!line.trim().startsWith("|")) {
       // 不是表格的一行:表格到這裡結束。有能用的表格就回傳,否則在這段繼續找下一個表格。
       if (usable()) return { rows, blank };

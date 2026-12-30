@@ -46,6 +46,8 @@ type Draft = {
 export type BuiltUpload = {
   reports: Report[];
   warnings: string[];
+  /** 這次失敗、沒有送出的來源(一個來源一則訊息)。其他來源照常送。 */
+  failures: string[];
   hashesByBot: Record<string, string[]>;
 };
 
@@ -795,17 +797,25 @@ function mapTwReal(source: TwRealSource, configDir: string, io: Io): Draft[] {
     const priceTime = dataAsOf ? parseTime(dataAsOf, "tw_close", "Asia/Taipei") : null;
     if (!priceTime) warnings.push(`${source.bot} 的收盤價報告沒有 data_as_of,price_as_of 送 null`);
     // 設定檔有寫標題就只找那一個;沒寫才依序試預設的新、舊標題。
-    const headings: readonly string[] = source.price_table?.heading ? [source.price_table.heading] : DEFAULT_PRICE_HEADINGS;
+    const headings = source.price_table?.heading ? [{ text: source.price_table.heading, strict: false }] : DEFAULT_PRICE_HEADINGS;
     const symbolHeader = source.price_table?.symbol ?? "代號";
     const closeHeader = source.price_table?.close ?? "收盤";
     let table: CloseTable | null = null;
-    for (const heading of headings) {
-      table = findCloseTable(md, heading, symbolHeader, closeHeader);
+    // 某個標題底下的表格欄位不對時先記著,其他標題都試完還是沒有能用的表格才丟。
+    let headerError: UploadError | null = null;
+    for (const { text, strict } of headings) {
+      try {
+        table = findCloseTable(md, text, symbolHeader, closeHeader, { strict });
+      } catch (e) {
+        if (!(e instanceof UploadError)) throw e;
+        headerError ??= e;
+      }
       if (table) break;
     }
+    if (!table && headerError) throw headerError;
     if (!table) {
       throw new UploadError(
-        `${source.bot} 的收盤價報告找不到標題「${headings.join("」或「")}」底下的收盤價表格。整次上傳沒有送出;請確認報告標題或設定檔 price_table.heading`,
+        `${source.bot} 的收盤價報告找不到標題「${headings.map((h) => h.text).join("」或「")}」底下的收盤價表格。這個來源沒有送出;請確認報告標題或設定檔 price_table.heading`,
       );
     }
     for (const symbol of table.blank) badClose.set(symbol, "blank");
@@ -862,14 +872,14 @@ function mapTwReal(source: TwRealSource, configDir: string, io: Io): Draft[] {
     });
   }
   if (missing.length > 0) {
-    // 有價格來源卻有持股沒有現價:整次上傳失敗(這時還沒送出任何東西),不要用 null 蓋掉網站上一版的現價。
+    // 有價格來源卻有持股沒有現價:這個來源整個不送,不要用 null 蓋掉網站上一版的現價。其他來源不受影響(見 buildReports)。
     // 訊息只寫檔數和原因,不列代號,避免例行通知把持股內容帶出去。
     const labels = { blank: "收盤是空白", invalid: "收盤不是有效數字", unmatched: "對不到收盤價" } as const;
     const reasons = (Object.keys(labels) as (keyof typeof labels)[]).flatMap((reason) => {
       const n = missing.filter((r) => r === reason).length;
       return n ? [`${n} 檔${labels[reason]}`] : [];
     });
-    throw new UploadError(`${source.bot} 有 ${missing.length} 檔持股沒有現價(${reasons.join("、")})。整次上傳沒有送出;請確認收盤價來源`);
+    throw new UploadError(`${source.bot} 有 ${missing.length} 檔持股沒有現價(${reasons.join("、")})。這個來源沒有送出;請確認收盤價來源`);
   }
   if (mixed) warnings.push(`${source.bot} 各筆成本日期不同,持股 as_of 用最晚的一筆;價格時間仍用價格檔`);
   posItems.sort((a, b) => a.symbol.localeCompare(b.symbol));
@@ -961,20 +971,37 @@ function toReport(draft: Draft): Report {
   return parsed.data;
 }
 
+/** 失敗訊息前面的來源名稱,看得出是哪一個來源、哪一種。 */
+function sourceLabel(source: UploadConfig["sources"][number]): string {
+  const bot = "parent_bot" in source ? source.parent_bot : source.bot;
+  return `${source.type}${bot ? ` ${bot}` : ""}`;
+}
+
+/**
+ * 每個來源各自獨立:一個來源的檔案有問題(UploadError),只有它不送,其他來源照常。
+ * 同一個來源不會只送一半。全部來源都失敗就丟錯;不是 UploadError 的錯(程式問題)照舊往外丟。
+ */
 export function buildReports(config: UploadConfig, configDir: string, io: Io, wm: Watermark, now: Date = new Date()): BuiltUpload {
   const drafts: Draft[] = [];
   const skipped: string[] = [];
+  const failures: string[] = [];
   for (const source of config.sources) {
-    if (source.type === "crypto_paper") drafts.push(...mapCrypto(source, configDir, io, wm));
-    else if (source.type === "tw_paper") drafts.push(...mapTwPaper(source, configDir, io, wm));
-    else if (source.type === "tw_real") drafts.push(...mapTwReal(source, configDir, io));
-    else if (source.type === "report") drafts.push(...mapReportSource(source, configDir, io));
-    else {
-      const mapped = mapAiUsage(source, configDir, io, now);
-      skipped.push(...mapped.warnings);
-      if (mapped.draft) drafts.push(mapped.draft);
+    try {
+      if (source.type === "crypto_paper") drafts.push(...mapCrypto(source, configDir, io, wm));
+      else if (source.type === "tw_paper") drafts.push(...mapTwPaper(source, configDir, io, wm));
+      else if (source.type === "tw_real") drafts.push(...mapTwReal(source, configDir, io));
+      else if (source.type === "report") drafts.push(...mapReportSource(source, configDir, io));
+      else {
+        const mapped = mapAiUsage(source, configDir, io, now);
+        skipped.push(...mapped.warnings);
+        if (mapped.draft) drafts.push(mapped.draft);
+      }
+    } catch (e) {
+      if (!(e instanceof UploadError)) throw e;
+      failures.push(`${sourceLabel(source)}:${e.message}`);
     }
   }
+  if (drafts.length === 0 && failures.length > 0) throw new UploadError(failures.join("\n"));
   const groups = new Map<string, Draft[]>();
   for (const draft of drafts) {
     const list = groups.get(draft.bot) ?? [];
@@ -991,6 +1018,7 @@ export function buildReports(config: UploadConfig, configDir: string, io: Io, wm
   return {
     reports: merged.map(toReport),
     warnings: [...skipped, ...merged.flatMap((draft) => draft.warnings)],
+    failures,
     hashesByBot,
   };
 }
