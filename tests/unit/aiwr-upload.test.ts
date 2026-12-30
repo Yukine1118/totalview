@@ -969,9 +969,19 @@ describe("aiwr-upload 真實持股收盤價(虛構資料)", () => {
     expect(duplicated.code).toBe(1);
     expect(duplicated.bodies).toHaveLength(0);
     expect(duplicated.err).toContain("有兩個來源");
-    const tooLong = await run(base.sources.map((s) => (s.type === "ai_usage" ? { ...s, bot: "長".repeat(500) } : s)));
-    expect(tooLong.code).toBe(1);
-    expect(tooLong.bodies).toHaveLength(0);
+    // 設定檔本身合法(名稱在 64 字以內),但虛構持股超過 aiwr/v1 的 500 筆上限,要在 toReport 失敗。
+    const rows = Array.from({ length: 501 }, (_, n) => `DEMO${n},虛構,1,10,2026-12-01`);
+    writeFileSync(path.join(dir, "holdings.csv"), ["code,name,shares,avg_cost,as_of", ...rows, ""].join("\n"));
+    const noPriceSource = base.sources.map((s) =>
+      s.type === "tw_real" ? { type: "tw_real", bot: "虛構持股", root: dir, holdings: "holdings.csv" } : s,
+    );
+    expect(() => parseConfig({ ...base, sources: noPriceSource })).not.toThrow();
+    const tooMany = await run(noPriceSource);
+    expect(tooMany.code).toBe(1);
+    expect(tooMany.bodies).toHaveLength(0);
+    expect(tooMany.out).toBe("");
+    expect(tooMany.err).toContain("組成的「虛構持股」不符合 aiwr/v1:positions.0.items");
+    expect(tooMany.err).not.toContain("設定檔格式不對");
     expect(existsSync(path.join(dir, "wm.json"))).toBe(false);
   });
 
